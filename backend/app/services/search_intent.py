@@ -100,7 +100,7 @@ def parse_search_intent(text: str, preferred_city: str = "", opportunity_type: s
         if re.search(r"\b(full[- ]time|permanent|cdi)\b", target) and not INTERNSHIP.search(target):
             opportunity_type = "job"
     explicit_role = next((role for phrase, role in ROLE_PHRASES if _contains(target, phrase)), "")
-    if not explicit_role:
+    if not explicit_role and not cues:
         explicit_role = next((role for phrase, role in ROLE_PHRASES if _contains(normalized, phrase)), "")
     generic_role = ""
     if cues and not explicit_role:

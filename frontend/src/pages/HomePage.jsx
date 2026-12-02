@@ -478,8 +478,8 @@ export default function HomePage() {
   }, [])
 
   const handleAnalyze = async () => {
-    if (profileText.trim().length < 20) {
-      toast.error('Please describe your profile in at least 20 characters')
+    if (profileText.trim().length < 3) {
+      toast.error('Please enter a role, skill or opportunity')
       return
     }
     setLoading(true)
@@ -498,7 +498,7 @@ export default function HomePage() {
 
   const handleQuickFill = (text) => {
     setProfileText(prev =>
-      prev ? `${prev}\nSkills: ${text}` : `Professional in ${text}. Solid experience with these technologies. Looking for high-impact matching roles in Morocco (Casablanca/Rabat preferred).`
+      prev ? `${prev}\nSkills: ${text}` : `Skills: ${text}`
     )
     textareaRef.current?.focus()
   }
@@ -547,7 +547,7 @@ export default function HomePage() {
 
               {/* Spacious Body Paragraph */}
               <p className="text-sm md:text-base text-text-mid max-w-lg mb-10 leading-relaxed">
-                FindUrWay correlates your actual technical experience and stack against high-value tech hubs in Morocco. We bypass generic resume keyword filters to align your core capability to regional opportunities in Casablanca and Rabat.
+                FindUrWay searches real opportunities across Moroccan cities and compares them with the skills you provide. Describe your goal naturally, or attach a CV for personalized results.
               </p>
 
               {/* Solid Monochrome CTA Button */}
@@ -580,7 +580,7 @@ export default function HomePage() {
             badgeIcon={Terminal}
             title="Index Your" 
             titleHighlight="Expertise" 
-            description="Submit your skills or attach a CV to execute high-contrast vector alignment." 
+            description="Describe the opportunity you want or attach a CV to compare your skills with real listings."
           />
 
           <motion.div 

@@ -33,6 +33,16 @@ function JobCard({ job }) {
   )
 }
 
+function SuggestionCard({ job }) {
+  return <article className="rounded-xl border border-amber-200 bg-amber-50/60 p-5">
+    <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Broader suggestion</p>
+    <h3 className="mt-2 font-semibold text-[#1A1E1A]">{job.title}</h3>
+    <p className="mt-1 text-sm text-[#4A544C]">{job.company} · {job.location} · {job.source}</p>
+    <p className="mt-2 text-sm text-amber-900">{job.reason}</p>
+    {job.url && <a href={job.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline">Open original listing <ExternalLink className="h-3 w-3" /></a>}
+  </article>
+}
+
 export default function AssistantPage() {
   const { user, loading: authLoading } = useAuth()
   const [message, setMessage] = useState('')
@@ -133,7 +143,7 @@ export default function AssistantPage() {
 
       {latest && <section className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold text-[#1A1E1A]">{latest.jobs.length} results</h2>
+          <h2 className="text-xl font-semibold text-[#1A1E1A]">{latest.jobs.length} exact · {latest.broader_suggestions?.length || 0} nearby</h2>
           <span className="text-xs text-[#4A544C]">{latest.external_error ? 'Some permitted feeds were unavailable' : latest.external_searched ? 'Permitted feeds were consulted' : 'Answered from stored listings'}</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -144,7 +154,15 @@ export default function AssistantPage() {
           {latest.filters.exclude_unpaid && <span className="rounded-full bg-white px-3 py-1 text-xs text-[#4A544C]">Known unpaid excluded</span>}
         </div>
         <div className="mt-5 grid gap-4 md:grid-cols-2">{latest.jobs.map(job => <JobCard key={job.job_id} job={job} />)}</div>
-        {latest.jobs.length === 0 && <p className="mt-5 rounded-lg border border-black/10 bg-white p-5 text-sm text-[#4A544C]">No listing meets every current filter. Try another city or broader profession.</p>}
+        {latest.jobs.length === 0 && <p className="mt-5 rounded-lg border border-black/10 bg-white p-5 text-sm text-[#4A544C]">No verified exact listing meets every current filter in the covered feeds. Nearby opportunities are shown separately below.</p>}
+        {latest.broader_suggestions?.length > 0 && <div className="mt-7">
+          <h3 className="text-lg font-semibold text-[#1A1E1A]">Nearby opportunities</h3>
+          <p className="mt-1 text-sm text-[#4A544C]">These are real listings, but each card names a requested criterion that is not confirmed.</p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">{latest.broader_suggestions.map(job => <SuggestionCard key={job.job_id} job={job} />)}</div>
+        </div>}
+        {latest.jobs.length === 0 && latest.search_links?.length > 0 && <div className="mt-5 flex flex-wrap gap-4 text-sm">
+          {latest.search_links.map(link => <a key={link.source} href={link.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">Search {link.source} directly</a>)}
+        </div>}
         <p className="mt-5 text-xs text-[#58615A]">Results reflect covered sources only. Unknown pay is never treated as confirmed paid. Relevance scores are search heuristics.</p>
       </section>}
     </div>

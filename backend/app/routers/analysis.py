@@ -8,6 +8,7 @@ from app.models.schemas import (
 from app.models.db_models import AnalysisHistory, JobListing, User
 from app.services.job_source_manager import JobSourceManager, SEARCH_QUERIES
 from app.services.search_intent import CITY_ALIASES, fold, parse_search_intent, matches_constraints
+from app.services.search_quality import ROLE_TERMS, broader_suggestions, city_priority, deduplicate_jobs, query_relevance_score, role_matches
 from app.services.matching_service import match_profile_to_jobs
 from app.services.market_service import get_market_metrics
 from app.services.skill_service import (
@@ -20,7 +21,6 @@ from sqlalchemy import or_
 import logging
 import tempfile
 import os
-from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Analysis"])
@@ -41,6 +41,7 @@ async def analyze_profile(
 ):
     try:
         skills = extract_skills(profile.text)
+        query_only = not (skills.technical_skills or skills.frameworks or skills.tools)
         logger.info(f"Extracted {len(skills.technical_skills)} technical skills")
 
         top_categories = determine_top_categories(skills)
@@ -51,6 +52,10 @@ async def analyze_profile(
             profile.text, profile.preferred_city, profile.opportunity_type,
             fallback_role=SEARCH_QUERIES.get(top_categories[0], "software engineer"),
         )
+        requested_role = parse_search_intent(
+            profile.text, profile.preferred_city, profile.opportunity_type,
+            fallback_role="",
+        ).query
 
         # Search local real records first. Apply reliable filters in SQL before the
         # bounded candidate set; final hard constraints are checked again below.
@@ -63,8 +68,14 @@ async def analyze_profile(
         if len(intent.cities) == 1:
             aliases = CITY_ALIASES.get(fold(intent.cities[0]), (intent.cities[0],))
             statement = statement.filter(or_(*(JobListing.location.ilike(f"%{alias}%") for alias in aliases)))
-        term = f"%{intent.query}%"
-        statement = statement.filter(or_(JobListing.title.ilike(term), JobListing.description.ilike(term), JobListing.category.in_(top_categories)))
+        if intent.query:
+            terms = ROLE_TERMS.get(intent.query, (intent.query,))
+            role_predicates = [column.ilike(f"%{term}%") for term in terms if len(term) > 2
+                               for column in (JobListing.title, JobListing.description)]
+            if requested_role and role_predicates:
+                statement = statement.filter(or_(*role_predicates))
+            elif role_predicates:
+                statement = statement.filter(or_(*role_predicates, JobListing.category.in_(top_categories)))
         db_jobs = statement.order_by(JobListing.fetched_at.desc()).limit(500).all()
         raw_db_jobs = []
         for j in db_jobs:
@@ -105,40 +116,47 @@ async def analyze_profile(
             raw_jobs = [job for job in raw_jobs if not job.get("is_demo")]
         logger.info("search_candidates local=%d external=%d external_searched=%s", len(raw_db_jobs), len(raw_jobs), external_searched)
 
-        # Merge local DB jobs and live API jobs (prioritizing local DB Moroccan jobs)
-        seen_job_ids = set()
-        seen_urls = {}
-        merged_jobs = []
-        for original in raw_db_jobs + raw_jobs:
-            j = dict(original)
-            source = j.get("source", "")
-            identifier = str(j.get("job_id", ""))
-            if source and not identifier.startswith(f"{source}:"):
-                identifier = f"{source}:{identifier}"
-            j["job_id"] = identifier
-            if identifier in seen_job_ids:
-                continue
-            seen_job_ids.add(identifier)
-            link = urlsplit(j.get("url") or "")
-            canonical_url = (link.hostname.casefold(), link.path.rstrip("/").casefold()) if link.scheme == "https" and link.hostname else None
-            reference = {"source": source, "url": j.get("url", "")}
-            if canonical_url and canonical_url in seen_urls:
-                seen_urls[canonical_url]["source_references"].append(reference)
-                continue
-            j["source_references"] = [reference] if reference["url"] else []
-            merged_jobs.append(j)
-            if canonical_url:
-                seen_urls[canonical_url] = j
-
-        merged_jobs = [job for job in merged_jobs if matches_constraints(job, intent)]
+        merged_jobs = deduplicate_jobs(raw_db_jobs + raw_jobs)
+        merged_jobs = [job for job in merged_jobs if matches_constraints(job, intent)
+                       and (not requested_role or role_matches(job, requested_role))]
 
         matched_jobs = match_profile_to_jobs(
             profile.text, merged_jobs,
             preferred_city=profile.preferred_city,
-            min_match_score=profile.min_match_score,
+            min_match_score=0.0 if query_only else profile.min_match_score,
             preferred_categories=profile.preferred_categories,
             target_role=QUERY_ROLES.get(intent.query, ""),
         )
+        if query_only:
+            for job in matched_jobs:
+                job.match_percentage = query_relevance_score({
+                    "title": job.title, "description": job.description, "location": job.location,
+                    "listing_status": job.listing_status,
+                }, intent)
+                job.score_basis = "query_relevance"
+                job.missing_skills = []
+                if job.explanation:
+                    job.explanation.summary = (
+                        "The source listing satisfies the requested search filters. "
+                        "This is search relevance; CV compatibility was not evaluated."
+                    )
+                    job.explanation.compatibility = "Upload a CV or include demonstrated skills for personalized matching."
+                    job.explanation.missing_skills_detail = []
+            matched_jobs = [job for job in matched_jobs if job.match_percentage >= profile.min_match_score]
+        matched_jobs.sort(key=lambda job: (city_priority({"location": job.location}, intent),
+                                           -job.match_percentage))
+        suggestions = []
+        if len(matched_jobs) < 5:
+            nearby = db.query(JobListing).filter(JobListing.is_demo.is_(False),
+                                                 JobListing.listing_status != "expired").limit(1500).all()
+            suggestion_rows = [dict(
+                job_id=j.job_id, title=j.title, company=j.company, location=j.location,
+                description=j.description, source=j.source, url=j.url,
+                opportunity_type=j.opportunity_type, listing_status=j.listing_status,
+                salary_min=j.salary_min, salary_max=j.salary_max, is_demo=j.is_demo,
+            ) for j in nearby]
+            suggestions = broader_suggestions(suggestion_rows + raw_jobs, intent,
+                                               {job.job_id for job in matched_jobs})
 
         avg_match = (
             sum(j.match_percentage for j in matched_jobs) / len(matched_jobs)
@@ -168,6 +186,7 @@ async def analyze_profile(
 
         return AnalysisResponse(
             jobs=matched_jobs[:20],
+            broader_suggestions=suggestions,
             skills=skills,
             career_insights=career_insights,
             learning_paths=learning_paths,
@@ -184,6 +203,9 @@ async def analyze_profile(
                             "exclude_senior": intent.exclude_senior,
                             "external_searched": external_searched,
                             "external_candidates": len(raw_jobs),
+                            "exact_count": len(matched_jobs),
+                            "broader_count": len(suggestions),
+                            "score_basis": "query_relevance" if query_only else "cv_compatibility",
                             "include_demo": profile.include_demo},
             search_links=[
                 {"source": "LinkedIn", "url": intent.linkedin_url(), "label": "Search LinkedIn directly (external results)"},

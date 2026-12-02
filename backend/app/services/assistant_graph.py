@@ -2,7 +2,6 @@
 import asyncio
 import logging
 from typing import TypedDict
-from urllib.parse import urlsplit
 
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy import or_
@@ -13,23 +12,10 @@ from app.pipeline.ingest import ingest_records
 from app.services.assistant_intent import SearchFilters, extract_llm_role, merge_turn
 from app.services.bm25 import bm25_scores
 from app.services.job_source_manager import JobSourceManager
+from app.services.search_quality import ROLE_TERMS, broader_suggestions, city_priority, deduplicate_jobs, role_matches
 from app.services.search_intent import CITY_ALIASES, fold, matches_constraints
 
 logger = logging.getLogger(__name__)
-
-# Conservative title aliases widen recall across English and French without
-# treating different professions (for example, data analysis and engineering)
-# as interchangeable skills.
-ROLE_TITLE_TERMS = {
-    "data engineer": ("data engineer", "data engineering", "ingénieur data", "ingénieur données"),
-    "data scientist": ("data scientist", "data science", "science des données"),
-    "data analyst": ("data analyst", "data analysis", "analyste de données"),
-    "machine learning engineer": ("machine learning", "ML engineer", "AI engineer", "AI research", "intelligence artificielle", "NLP engineer"),
-    "devops engineer": ("devops", "site reliability", "SRE"),
-    "backend developer": ("backend", "back-end", "développeur back"),
-    "frontend developer": ("frontend", "front-end", "développeur front"),
-}
-
 
 class SearchState(TypedDict, total=False):
     message: str
@@ -40,6 +26,7 @@ class SearchState(TypedDict, total=False):
     local_jobs: list[dict]
     external_jobs: list[dict]
     jobs: list[dict]
+    suggestions: list[dict]
     trace: list[dict]
     external_searched: bool
     external_error: bool
@@ -56,13 +43,6 @@ def _row(job: JobListing) -> dict:
         "published_at": job.published_at.isoformat() if job.published_at else None,
         "listing_status": job.listing_status,
     }
-
-
-def _canonical_url(url: str) -> tuple[str, str] | None:
-    parsed = urlsplit(url or "")
-    if parsed.scheme != "https" or not parsed.hostname:
-        return None
-    return parsed.hostname.casefold(), parsed.path.rstrip("/").casefold()
 
 
 def build_search_graph(db: Session):
@@ -83,12 +63,17 @@ def build_search_graph(db: Session):
             aliases = CITY_ALIASES.get(fold(filters.cities[0]), (filters.cities[0],))
             query = query.filter(or_(*(JobListing.location.ilike(f"%{alias}%") for alias in aliases)))
         if filters.query:
-            terms = ROLE_TITLE_TERMS.get(filters.query, (filters.query,))
-            predicate = [JobListing.title.ilike(f"%{term}%") for term in terms]
-            predicate.append(JobListing.description.ilike(f"%{filters.query}%"))
-            query = query.filter(or_(*predicate))
-        rows = query.order_by(JobListing.fetched_at.desc()).limit(500).all()
-        jobs = [_row(row) for row in rows if matches_constraints(_row(row), filters.as_intent())]
+            terms = ROLE_TERMS.get(filters.query, (filters.query,))
+            predicate = [column.ilike(f"%{term}%") for term in terms if len(term) > 2
+                         for column in (JobListing.title, JobListing.description)]
+            if filters.query == "machine learning engineer":
+                predicate.extend((JobListing.title.ilike("AI %"), JobListing.title.ilike("% AI %"),
+                                  JobListing.description.ilike("% AI %")))
+            if predicate:
+                query = query.filter(or_(*predicate))
+        rows = query.order_by(JobListing.fetched_at.desc()).limit(1000).all()
+        jobs = [_row(row) for row in rows if matches_constraints(_row(row), filters.as_intent())
+                and role_matches(_row(row), filters.query)]
         return {"local_jobs": jobs, "trace": state["trace"] + [{"node": "local_retrieve", "count": len(jobs)}]}
 
     def route_after_local(state: SearchState) -> str:
@@ -108,7 +93,8 @@ def build_search_graph(db: Session):
             for source in {item.get("source") for item in raw if item.get("source") and not item.get("is_demo")}:
                 records = [item for item in raw if item.get("source") == source and not item.get("is_demo")]
                 ingest_records(db, records, source)
-            discovered = [item for item in raw if not item.get("is_demo") and matches_constraints(item, filters.as_intent())]
+            discovered = [item for item in raw if not item.get("is_demo")
+                          and matches_constraints(item, filters.as_intent()) and role_matches(item, filters.query)]
         except Exception as exc:
             failed = True
             logger.warning("assistant_external_failed error_type=%s", type(exc).__name__)
@@ -117,28 +103,7 @@ def build_search_graph(db: Session):
 
     def rank(state: SearchState) -> SearchState:
         filters = SearchFilters.model_validate(state["filters"])
-        merged: list[dict] = []
-        seen_ids: set[str] = set()
-        seen_urls: dict[tuple[str, str], dict] = {}
-        for original in state.get("local_jobs", []) + state.get("external_jobs", []):
-            job = dict(original)
-            source = job.get("source", "")
-            identifier = str(job.get("job_id") or "")
-            if source and not identifier.startswith(f"{source}:"):
-                identifier = f"{source}:{identifier}"
-            if not identifier or identifier in seen_ids:
-                continue
-            seen_ids.add(identifier)
-            job["job_id"] = identifier
-            reference = {"source": source, "url": job.get("url", "")}
-            canonical = _canonical_url(job.get("url", ""))
-            if canonical and canonical in seen_urls:
-                seen_urls[canonical]["source_references"].append(reference)
-                continue
-            job["source_references"] = [reference] if reference["url"] else []
-            merged.append(job)
-            if canonical:
-                seen_urls[canonical] = job
+        merged = deduplicate_jobs(state.get("local_jobs", []) + state.get("external_jobs", []))
         query = filters.query or state["message"]
         texts = [f"{job.get('title', '')} {job.get('category', '')} {job.get('description', '')[:1500]}" for job in merged]
         scores = bm25_scores(query, texts)
@@ -154,8 +119,16 @@ def build_search_graph(db: Session):
                 f"{job['title']} at {job['company']} is listed in {job['location']} by {job['source']}."
                 + (f" Your saved profile lists {', '.join(matching)}." if matching else "")
             )
-        merged.sort(key=lambda job: (job["relevance_score"], job.get("published_at") or ""), reverse=True)
-        return {"jobs": merged[:20], "external_searched": state.get("external_searched", False),
+        merged.sort(key=lambda job: (city_priority(job, filters.as_intent()), -job["relevance_score"],
+                                     job.get("title", "").casefold()))
+        suggestions = []
+        if len(merged) < 5:
+            nearby = db.query(JobListing).filter(JobListing.is_demo.is_(False),
+                                                 JobListing.listing_status != "expired").limit(1500).all()
+            suggestions = broader_suggestions([_row(row) for row in nearby] + state.get("external_jobs", []),
+                                               filters.as_intent(), {job["job_id"] for job in merged})
+        return {"jobs": merged[:20], "suggestions": suggestions,
+                "external_searched": state.get("external_searched", False),
                 "trace": state["trace"] + [{"node": "rank", "candidates": len(merged), "returned": min(len(merged), 20)}]}
 
     graph = StateGraph(SearchState)

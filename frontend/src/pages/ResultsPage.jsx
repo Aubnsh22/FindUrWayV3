@@ -12,7 +12,7 @@ import { getSavedJobs, saveJob } from '../services/api.js'
 import { formatSalary, timeAgo } from '../lib/utils.js'
 import { AILoadingAnimation } from '../components/ui/SharedUI.jsx'
 
-function MatchExplanation({ explanation }) {
+function MatchExplanation({ explanation, scoreBasis }) {
   const [open, setOpen] = useState(false)
   if (!explanation) return null
   const tier = explanation.skill_tier_breakdown || {}
@@ -23,7 +23,7 @@ function MatchExplanation({ explanation }) {
       <button onClick={() => setOpen(!open)}
         className="flex items-center gap-1.5 text-xs font-medium text-[#3B82F6] hover:text-[#3B82F6]/70 transition-colors w-full">
         <Info className="w-3.5 h-3.5" />
-        Why this matches you
+        {scoreBasis === 'query_relevance' ? 'Why this result is relevant' : 'Why this matches you'}
         {open ? <ChevronUp className="w-3 h-3 ml-auto" /> : <ChevronDown className="w-3 h-3 ml-auto" />}
       </button>
       <AnimatePresence>
@@ -31,7 +31,7 @@ function MatchExplanation({ explanation }) {
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <p className="text-xs text-[#4A544C] mt-2 leading-relaxed">{explanation.summary}</p>
             <p className="text-xs text-[#768278] mt-1.5 italic">{explanation.compatibility}</p>
-            <p className="text-xs text-[#768278] mt-1.5">Lexical relevance: {explanation.lexical_relevance?.toFixed(0) ?? 0}% · Semantic relevance: {explanation.semantic_relevance == null ? 'model unavailable' : `${explanation.semantic_relevance.toFixed(0)}%`} · Role and skill contribution: {explanation.business_rule_contribution?.toFixed(0) ?? 0} points</p>
+            {scoreBasis !== 'query_relevance' && <p className="text-xs text-[#768278] mt-1.5">Lexical relevance: {explanation.lexical_relevance?.toFixed(0) ?? 0}% · Semantic relevance: {explanation.semantic_relevance == null ? 'model unavailable' : `${explanation.semantic_relevance.toFixed(0)}%`} · Role and skill contribution: {explanation.business_rule_contribution?.toFixed(0) ?? 0} points</p>}
             {explanation.missing_skills_detail?.length > 0 && <p className="text-xs text-[#768278] mt-1.5">Skills mentioned in this job that your profile does not show: {explanation.missing_skills_detail.join(', ')}</p>}
             {coreMatched.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
@@ -66,7 +66,7 @@ function JobCard({ job, index, onSave, savedIds }) {
   }
 
   const pct = job.match_percentage
-  const pctLabel = pct >= 70 ? 'Strong' : pct >= 50 ? 'Good' : pct >= 30 ? 'Moderate' : 'Low'
+  const pctLabel = job.score_basis === 'query_relevance' ? 'Relevance' : pct >= 70 ? 'Strong' : pct >= 50 ? 'Good' : pct >= 30 ? 'Moderate' : 'Low'
   const isMorocco = /morocco|maroc|casablanca|rabat|temara|kenitra|tanger|tangier|fes|fez|marrakech|agadir|meknes|oujda|tetouan|al hoceima|mohammedia|nador|safi|settat|dakhla/i.test(job.location)
 
   return (
@@ -124,7 +124,7 @@ function JobCard({ job, index, onSave, savedIds }) {
             )}
           </div>
 
-          <MatchExplanation explanation={job.explanation} />
+          <MatchExplanation explanation={job.explanation} scoreBasis={job.score_basis} />
 
           {job.url && (
             <div className="mt-3 pt-3 border-t border-black/[0.04]">
@@ -157,6 +157,7 @@ function SkillGapBar({ label, matched, total }) {
 }
 
 function ProfileHeader({ results }) {
+  const queryOnly = results.search_context?.score_basis === 'query_relevance'
   const firstExp = results.jobs?.[0]?.explanation
   const tier = firstExp?.skill_tier_breakdown || {}
   const userDomain = tier.user_domain || 'Tech Professional'
@@ -171,7 +172,8 @@ function ProfileHeader({ results }) {
           <Brain className="w-5 h-5 text-[#000000]" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-[#000000] mb-1">AI Profile Understanding</div>
+          <div className="text-sm font-semibold text-[#000000] mb-1">{queryOnly ? 'Search intent' : 'AI Profile Understanding'}</div>
+          {queryOnly ? <p className="text-xs text-[#4A544C]">Results are ranked by your search filters. Add a CV or demonstrated skills to evaluate personal compatibility.</p> : <>
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-[#4A544C]">
             <span><span className="text-[#768278]">Primary domain:</span> {userDomain}</span>
             <span><span className="text-[#768278]">Top category:</span> {topCat}</span>
@@ -179,11 +181,11 @@ function ProfileHeader({ results }) {
             <span><span className="text-[#768278]">Jobs matched:</span> {results.jobs?.length || 0}/{results.total_jobs_analyzed || 0}</span>
           </div>
           <p className="text-[12px] text-[#768278] mt-1.5 leading-relaxed">
-            Prioritised Software Engineering and Full Stack roles matching your stack.
-            {results.jobs?.some(j => /morocco|maroc|casablanca|rabat/i.test(j.location))
-              ? ' Moroccan positions promoted based on your location preferences.'
-              : ''}
+            {results.search_context?.cities?.length
+              ? `Results follow your requested city: ${results.search_context.cities.join(' or ')}.`
+              : 'Moroccan locations are shown first when no city is specified.'}
           </p>
+          </>}
         </div>
       </div>
     </motion.div>
@@ -219,13 +221,19 @@ export default function ResultsPage() {
 
   if (loading) return <div className="pt-16"><AILoadingAnimation text="Neural matching in progress..." /></div>
   if (!results) return null
+  const queryOnly = results.search_context?.score_basis === 'query_relevance'
 
   let filteredJobs = results.jobs || []
   if (filterCategory !== 'all') filteredJobs = filteredJobs.filter(j => j.category === filterCategory)
   if (searchQuery) { const q = searchQuery.toLowerCase(); filteredJobs = filteredJobs.filter(j => j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q)) }
   if (filterCity) { const c = filterCity.toLowerCase(); filteredJobs = filteredJobs.filter(j => j.location.toLowerCase().includes(c)) }
   if (minThreshold > 0) filteredJobs = filteredJobs.filter(j => j.match_percentage >= minThreshold)
-  if (sortBy === 'match') filteredJobs.sort((a, b) => b.match_percentage - a.match_percentage)
+  if (sortBy === 'match') filteredJobs.sort((a, b) => {
+    const moroccoFirst = !results.search_context?.cities?.length
+    const inMorocco = job => /morocco|maroc|casablanca|rabat|tanger|tangier|marrakech|fès|fes|agadir|kenitra|tétouan|tetouan/i.test(job.location || '')
+    if (moroccoFirst && inMorocco(a) !== inMorocco(b)) return inMorocco(a) ? -1 : 1
+    return b.match_percentage - a.match_percentage
+  })
   else if (sortBy === 'salary') filteredJobs.sort((a, b) => (b.salary_max || 0) - (a.salary_max || 0))
   const categories = [...new Set(results.jobs.map(j => j.category).filter(Boolean))]
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / pageSize))
@@ -243,13 +251,13 @@ export default function ResultsPage() {
           </button>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h1 className="text-3xl md:text-4xl font-bold mb-1 text-[#000000]">Your <span className="text-[#3B82F6]">Career Matches</span></h1>
-              <p className="text-[#4A544C] text-sm">{results.total_jobs_analyzed} positions analyzed &middot; <span className="text-[#3B82F6] font-mono font-semibold">{results.avg_match_score.toFixed(0)}%</span> average match</p>
+              <h1 className="text-3xl md:text-4xl font-bold mb-1 text-[#000000]">Your <span className="text-[#3B82F6]">{queryOnly ? 'Search Results' : 'Career Matches'}</span></h1>
+              <p className="text-[#4A544C] text-sm">{results.total_jobs_analyzed} positions analyzed &middot; <span className="text-[#3B82F6] font-mono font-semibold">{results.avg_match_score.toFixed(0)}%</span> average {queryOnly ? 'search relevance' : 'CV match'}</p>
             </div>
             <div className="flex gap-3">
               {[
-                { label: 'Matches', value: results.jobs.length },
-                { label: 'Skills', value: results.skills.technical_skills.length },
+                { label: 'Exact', value: results.jobs.length },
+                { label: 'Nearby', value: results.broader_suggestions?.length || 0 },
               ].map(s => (
                 <div key={s.label} className="bg-white/70 border border-black/[0.04] rounded-xl px-4 py-2.5 text-center min-w-[80px]">
                   <div className="text-xl font-bold font-mono text-[#000000]">{s.value}</div>
@@ -269,6 +277,19 @@ export default function ResultsPage() {
 
         <ProfileHeader results={results} />
 
+        {results.broader_suggestions?.length > 0 && <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+          <h2 className="text-lg font-bold text-[#1A1E1A]">Nearby opportunities</h2>
+          <p className="mt-1 text-sm text-[#4A544C]">{results.jobs.length ? 'These additional real listings are less exact.' : 'No verified exact match was found in the covered feeds.'} Each card names the requested criterion it does not confirm.</p>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {results.broader_suggestions.map(job => <article key={job.job_id} className="rounded-xl border border-amber-200 bg-white p-4">
+              <h3 className="font-semibold text-[#1A1E1A]">{job.title}</h3>
+              <p className="mt-1 text-xs text-[#4A544C]">{job.company} · {job.location} · {job.source}</p>
+              <p className="mt-2 text-sm text-amber-900">{job.reason}</p>
+              {job.url && <a href={job.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 underline">Open original listing <ExternalLink className="h-3 w-3" /></a>}
+            </article>)}
+          </div>
+        </section>}
+
         <div className="grid lg:grid-cols-[260px_1fr] gap-8">
           <motion.aside initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 }} className="space-y-4">
             <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-4">
@@ -278,10 +299,10 @@ export default function ResultsPage() {
                   className="w-full bg-white/50 border border-black/[0.06] rounded-xl pl-10 pr-4 py-2.5 text-sm text-[#1A1E1A] placeholder:text-[#768278] focus:outline-none focus:border-[#000000]/20 transition-colors" />
               </div>
             </div>
-            <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
+            {!queryOnly && <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#000000] mb-3"><BarChart3 className="w-4 h-4 text-[#000000]" />Skill Coverage</div>
               <SkillGapBar label="Technical Skills" matched={allMatched.size} total={results.skills.technical_skills.length || 1} />
-            </div>
+            </div>}
             <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#000000] mb-3"><Filter className="w-4 h-4 text-[#000000]" />Filters</div>
               <label className="text-[10px] text-[#768278] uppercase tracking-wider font-medium">City</label>
@@ -308,17 +329,17 @@ export default function ResultsPage() {
                 <option value="match">Match %</option><option value="salary">Salary</option>
               </select>
             </div>
-            <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
+            {!queryOnly && <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#000000] mb-3"><CheckCircle2 className="w-4 h-4 text-[#000000]" />Your Skills</div>
               <div className="flex flex-wrap gap-1.5">{results.skills.technical_skills.slice(0, 12).map(s => <span key={s} className="text-[11px] px-2.5 py-1 rounded-lg bg-[#000000]/[0.04] border border-[#000000]/08 text-[#000000] font-medium">{s}</span>)}</div>
-            </div>
-            <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
+            </div>}
+            {!queryOnly && <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#000000] mb-3"><Sparkles className="w-4 h-4 text-[#000000]" />AI Insights</div>
               <div className="space-y-3">{results.career_insights.map((ci, i) => (
                 <div key={i} className="text-sm"><div className="font-medium text-[#000000] mb-0.5">{ci.title}</div><p className="text-[11px] text-[#768278] leading-relaxed">{ci.description}</p></div>
               ))}</div>
-            </div>
-            {results.learning_paths?.length > 0 && (
+            </div>}
+            {!queryOnly && results.learning_paths?.length > 0 && (
               <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-5">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#000000] mb-3"><TrendingUp className="w-4 h-4 text-[#000000]" />Learn Next</div>
                 <div className="space-y-2.5">{results.learning_paths.slice(0, 5).map((lp, i) => (
@@ -342,8 +363,8 @@ export default function ResultsPage() {
             )) : (
               <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-12 text-center">
                 <Briefcase className="w-12 h-12 text-[#768278] mx-auto mb-4" />
-                <h3 className="text-lg font-bold text-[#000000] mb-2">No Matches Found</h3>
-                <p className="text-sm text-[#4A544C]">No stored or accessible listings meet these preferences. Try another city or search the external link above.</p>
+                <h3 className="text-lg font-bold text-[#000000] mb-2">No verified exact matches</h3>
+                <p className="text-sm text-[#4A544C]">Review the nearby opportunities above or search the original job sites using the links above.</p>
               </div>
             )}
             {filteredJobs.length > pageSize && (

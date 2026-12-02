@@ -7,7 +7,7 @@ from datetime import datetime
 
 class ProfileInput(BaseModel):
     text: str = Field(
-        ..., min_length=20, max_length=5000,
+        ..., min_length=3, max_length=5000,
         description="User's profile description including skills, projects, experience"
     )
     preferred_city: str = Field(
@@ -67,6 +67,7 @@ class JobResult(BaseModel):
     category: str = ""
     url: str = ""
     match_percentage: float = Field(..., ge=0, le=100)
+    score_basis: Literal["cv_compatibility", "query_relevance"] = "cv_compatibility"
     matched_skills: List[str] = []
     missing_skills: List[str] = []
     explanation: Optional[MatchExplanation] = None
@@ -74,6 +75,17 @@ class JobResult(BaseModel):
     is_demo: bool = False
     listing_status: Literal["unknown", "active", "stale", "expired", "demo"] = "unknown"
     source_references: list[dict[str, str]] = []
+
+
+class BroaderSuggestion(BaseModel):
+    job_id: str
+    title: str
+    company: str
+    location: str
+    source: str
+    url: str
+    listing_status: str = "unknown"
+    reason: str
 
 
 class SkillAnalysis(BaseModel):
@@ -101,6 +113,7 @@ class LearningPath(BaseModel):
 
 class AnalysisResponse(BaseModel):
     jobs: List[JobResult]
+    broader_suggestions: List[BroaderSuggestion] = []
     skills: SkillAnalysis
     career_insights: List[CareerInsight]
     learning_paths: List[LearningPath]
