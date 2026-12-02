@@ -30,11 +30,15 @@ async def search_jobs(
     category: str = Query("", description="Category filter"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(15, ge=1, le=50, description="Results per page"),
+    include_demo: bool = Query(False, description="Include synthetic demonstration records"),
     db: Session = Depends(get_db),
 ):
     """Search for jobs with optional filters."""
     try:
         statement = db.query(JobListing)
+        statement = statement.filter(JobListing.listing_status != "expired")
+        if not include_demo:
+            statement = statement.filter(JobListing.is_demo.is_(False))
         if query:
             term = f"%{query}%"
             statement = statement.filter(JobListing.title.ilike(term) | JobListing.description.ilike(term))
@@ -46,7 +50,8 @@ async def search_jobs(
         rows = statement.order_by(JobListing.fetched_at.desc(), JobListing.id.desc()).offset((page - 1) * limit).limit(limit).all()
         jobs = [dict(job_id=j.job_id, title=j.title, company=j.company, location=j.location,
                      description=j.description, salary_min=j.salary_min, salary_max=j.salary_max,
-                     category=j.category, url=j.url, source=j.source, is_demo=j.is_demo) for j in rows]
+                     category=j.category, url=j.url, source=j.source, is_demo=j.is_demo,
+                     listing_status=j.listing_status, opportunity_type=j.opportunity_type) for j in rows]
         return {
             "jobs": jobs,
             "total": total,

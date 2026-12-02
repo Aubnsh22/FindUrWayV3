@@ -7,7 +7,7 @@ from app.models.schemas import (
 )
 from app.models.db_models import AnalysisHistory, JobListing, User
 from app.services.job_source_manager import JobSourceManager, SEARCH_QUERIES
-from app.services.search_intent import parse_search_intent, matches_constraints
+from app.services.search_intent import CITY_ALIASES, fold, parse_search_intent, matches_constraints
 from app.services.matching_service import match_profile_to_jobs
 from app.services.market_service import get_market_metrics
 from app.services.skill_service import (
@@ -16,9 +16,11 @@ from app.services.skill_service import (
 )
 from app.routers.auth import get_optional_user
 from app.database import get_db
+from sqlalchemy import or_
 import logging
 import tempfile
 import os
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Analysis"])
@@ -50,15 +52,20 @@ async def analyze_profile(
             fallback_role=SEARCH_QUERIES.get(top_categories[0], "software engineer"),
         )
 
-        manager = JobSourceManager()
-        raw_jobs = await manager.fetch_all(
-            query=intent.query, location=intent.cities[0] if len(intent.cities) == 1 else "",
-            opportunity_type=intent.opportunity_type, results_per_page=30,
-        )
-        logger.info("Fetched %d jobs for query=%s across %d sources", len(raw_jobs), intent.query, len(manager.sources))
-
-        # Query local cached jobs from database to include Casablanca / Morocco jobs
-        db_jobs = db.query(JobListing).filter(JobListing.category.in_(top_categories)).all()
+        # Search local real records first. Apply reliable filters in SQL before the
+        # bounded candidate set; final hard constraints are checked again below.
+        statement = db.query(JobListing)
+        statement = statement.filter(JobListing.listing_status != "expired")
+        if not profile.include_demo:
+            statement = statement.filter(JobListing.is_demo.is_(False))
+        if intent.opportunity_type in {"job", "internship"}:
+            statement = statement.filter(JobListing.opportunity_type == intent.opportunity_type)
+        if len(intent.cities) == 1:
+            aliases = CITY_ALIASES.get(fold(intent.cities[0]), (intent.cities[0],))
+            statement = statement.filter(or_(*(JobListing.location.ilike(f"%{alias}%") for alias in aliases)))
+        term = f"%{intent.query}%"
+        statement = statement.filter(or_(JobListing.title.ilike(term), JobListing.description.ilike(term), JobListing.category.in_(top_categories)))
+        db_jobs = statement.order_by(JobListing.fetched_at.desc()).limit(500).all()
         raw_db_jobs = []
         for j in db_jobs:
             raw_db_jobs.append({
@@ -74,12 +81,33 @@ async def analyze_profile(
                 "url": j.url,
                 "is_demo": j.is_demo,
                 "opportunity_type": j.opportunity_type,
+                "listing_status": j.listing_status,
             })
-        logger.info(f"Retrieved {len(raw_db_jobs)} jobs from database warehouse")
+        local_matching = [job for job in raw_db_jobs if matches_constraints(job, intent)]
+        raw_jobs = []
+        external_searched = len(local_matching) < (5 if intent.pfe_only else 10)
+        if external_searched:
+            manager = JobSourceManager()
+            try:
+                raw_jobs = await manager.fetch_all(
+                    query=intent.query, location="",
+                    opportunity_type=intent.opportunity_type, results_per_page=50,
+                )
+            except Exception as exc:
+                logger.warning("federated_search_failed error_type=%s", type(exc).__name__)
+            # Store only real, validated results through the existing ingestion
+            # contract. Replays are idempotent and quality failures are recorded.
+            from app.pipeline.ingest import ingest_records
+            for source_name in {job.get("source", "") for job in raw_jobs if not job.get("is_demo")}:
+                if source_name:
+                    ingest_records(db, [job for job in raw_jobs if job.get("source") == source_name and not job.get("is_demo")], source_name)
+        if not profile.include_demo:
+            raw_jobs = [job for job in raw_jobs if not job.get("is_demo")]
+        logger.info("search_candidates local=%d external=%d external_searched=%s", len(raw_db_jobs), len(raw_jobs), external_searched)
 
         # Merge local DB jobs and live API jobs (prioritizing local DB Moroccan jobs)
         seen_job_ids = set()
-        seen_positions = set()
+        seen_urls = {}
         merged_jobs = []
         for original in raw_db_jobs + raw_jobs:
             j = dict(original)
@@ -88,13 +116,19 @@ async def analyze_profile(
             if source and not identifier.startswith(f"{source}:"):
                 identifier = f"{source}:{identifier}"
             j["job_id"] = identifier
-            position = (j.get("title", "").casefold().strip(),
-                        j.get("company", "").casefold().strip(),
-                        j.get("location", "").casefold().strip())
-            if identifier not in seen_job_ids and position not in seen_positions:
-                seen_job_ids.add(identifier)
-                seen_positions.add(position)
-                merged_jobs.append(j)
+            if identifier in seen_job_ids:
+                continue
+            seen_job_ids.add(identifier)
+            link = urlsplit(j.get("url") or "")
+            canonical_url = (link.hostname.casefold(), link.path.rstrip("/").casefold()) if link.scheme == "https" and link.hostname else None
+            reference = {"source": source, "url": j.get("url", "")}
+            if canonical_url and canonical_url in seen_urls:
+                seen_urls[canonical_url]["source_references"].append(reference)
+                continue
+            j["source_references"] = [reference] if reference["url"] else []
+            merged_jobs.append(j)
+            if canonical_url:
+                seen_urls[canonical_url] = j
 
         merged_jobs = [job for job in merged_jobs if matches_constraints(job, intent)]
 
@@ -143,9 +177,18 @@ async def analyze_profile(
             market_intel=market_intel,
             search_context={"query": intent.query, "cities": intent.cities,
                             "opportunity_type": intent.opportunity_type,
-                            "remote_only": intent.remote_only},
-            search_links=[{"source": "LinkedIn", "url": intent.linkedin_url(),
-                           "label": "Search LinkedIn directly (external results)"}],
+                            "remote_only": intent.remote_only,
+                            "pfe_only": intent.pfe_only,
+                            "paid_only": intent.paid_only,
+                            "exclude_unpaid": intent.exclude_unpaid,
+                            "exclude_senior": intent.exclude_senior,
+                            "external_searched": external_searched,
+                            "external_candidates": len(raw_jobs),
+                            "include_demo": profile.include_demo},
+            search_links=[
+                {"source": "LinkedIn", "url": intent.linkedin_url(), "label": "Search LinkedIn directly (external results)"},
+                {"source": "Indeed", "url": intent.indeed_url(), "label": "Search Indeed directly (external results)"},
+            ],
         )
 
     except Exception:

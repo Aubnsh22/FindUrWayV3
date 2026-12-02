@@ -49,7 +49,7 @@ class JobEvent(BaseModel):
 
 JOB_FRAME_SCHEMA = pa.DataFrameSchema({
     "job_id": Column(str, unique=True, nullable=False),
-    "source": Column(str, Check.str_matches(r"^(adzuna|france_travail|arbeitnow|fixture|(greenhouse|lever|ashby)_[a-z0-9][a-z0-9_-]{1,79})$"), nullable=False),
+    "source": Column(str, Check.str_matches(r"^(adzuna|france_travail|arbeitnow|fixture|(greenhouse|lever|ashby|smartrecruiters)_[a-z0-9][a-z0-9_-]{1,79})$"), nullable=False),
     "title": Column(str, Check.str_length(min_value=2), nullable=False),
     "company": Column(str, nullable=False),
     "opportunity_type": Column(str, Check.isin(["job", "internship"]), nullable=False),

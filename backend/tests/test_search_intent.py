@@ -21,6 +21,42 @@ def test_prompt_constraints_and_link():
     assert other_field.opportunity_type == "internship"
 
 
+@pytest.mark.parametrize("prompt,role,city", [
+    ("Je cherche un stage PFE en ingénierie des données à Casablanca pour six mois.", "data engineer", "casablanca"),
+    ("Bghit stage f data engineering f Casa, ma ykounch kaytlb experience.", "data engineer", "casablanca"),
+    ("أبحث عن تدريب في هندسة البيانات في الرباط", "data engineer", "rabat"),
+    ("3tini les offres PFE f Fès en intelligence artificielle", "machine learning engineer", "fes"),
+])
+def test_multilingual_moroccan_intent(prompt, role, city):
+    intent = parse_search_intent(prompt)
+    assert intent.query == role
+    assert city in intent.cities
+    assert intent.opportunity_type == "internship"
+
+
+def test_pfe_paid_and_seniority_are_hard_constraints():
+    intent = parse_search_intent("Je cherche un stage PFE rémunéré junior à Rabat en data engineering")
+    assert intent.pfe_only and intent.paid_only and intent.exclude_senior
+    assert matches_constraints({"title": "Stage PFE Data Engineer rémunéré", "location": "Rabat", "opportunity_type": "internship"}, intent)
+    assert not matches_constraints({"title": "Senior Stage PFE Data Engineer rémunéré", "location": "Rabat", "opportunity_type": "internship"}, intent)
+    assert not matches_constraints({"title": "Stage PFE Data Engineer", "location": "Rabat", "opportunity_type": "internship"}, intent)
+    assert not matches_constraints({"title": "Stage PFE Data Engineer rémunéré", "location": "Casablanca", "opportunity_type": "internship"}, intent)
+
+
+def test_exclude_unpaid_allows_unknown_with_unknown_status():
+    intent = parse_search_intent("Find data engineering internships in Casablanca, excluding unpaid internships")
+    assert intent.exclude_unpaid and not intent.paid_only
+    assert not matches_constraints({"title": "Unpaid Data Engineering Internship", "location": "Casablanca"}, intent)
+    assert matches_constraints({"title": "Data Engineering Internship", "location": "Casablanca"}, intent)
+
+
+def test_generic_darija_pfe_search_keeps_role_open():
+    intent = parse_search_intent("3tini les offres PFE li kaynin f Casablanca")
+    assert intent.query == ""
+    assert intent.cities == ("casablanca",)
+    assert intent.pfe_only and intent.opportunity_type == "internship"
+
+
 @pytest.mark.asyncio
 async def test_arbeitnow_filters_and_preserves_source(monkeypatch):
     rows = [

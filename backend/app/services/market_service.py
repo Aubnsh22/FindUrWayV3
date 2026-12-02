@@ -1,5 +1,6 @@
 """Market metrics derived from stored listings, never invented counts."""
 from collections import Counter
+import re
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -9,7 +10,8 @@ from app.services.skill_service import extract_skills
 
 
 def get_market_metrics(db: Session) -> tuple[MarketInsight, list[TrendingSkill], list[JobCategory]]:
-    listings = db.query(JobListing).all()
+    all_listings = db.query(JobListing).all()
+    listings = [job for job in all_listings if not job.is_demo and job.listing_status != "expired"]
     categories = Counter((job.category or "Other") for job in listings)
     sources = Counter(job.source for job in listings)
     locations = Counter((job.location or "Unknown").split(",")[0].strip() for job in listings)
@@ -27,10 +29,12 @@ def get_market_metrics(db: Session) -> tuple[MarketInsight, list[TrendingSkill],
                 metrics_origin = "dbt_mart_skill_demand"
         except SQLAlchemyError:
             db.rollback()
-    origin = "demo" if listings and all(job.is_demo for job in listings) else "mixed" if any(job.is_demo for job in listings) else "stored"
-    summary = f"{len(listings)} stored job listings. Sources: {dict(sources)}."
-    if origin in ("demo", "mixed"):
-        summary += " Includes synthetic demonstration listings."
+    synthetic_count = sum(job.is_demo for job in all_listings)
+    status_counts = Counter(job.listing_status for job in listings)
+    morocco = re.compile(r"morocco|maroc|casablanca|rabat|tanger|tangier|marrakech|agadir|fes|fez|meknes|oujda|tetouan|kenitra|mohammedia|nador|safi|settat|dakhla", re.I)
+    moroccan_count = sum(bool(morocco.search(job.location or "")) for job in listings)
+    origin = "stored_real" if listings else "no_real_listings"
+    summary = f"{len(listings)} source-observed real listings ({status_counts['active']} active on last successful feed poll, {status_counts['stale']} stale, {status_counts['unknown']} unknown); {synthetic_count} synthetic records excluded. Coverage is a collected sample, not the complete market."
     latest = db.query(IngestionRun).order_by(IngestionRun.id.desc()).first()
     pipeline = {"last_status": latest.status if latest else "never_run",
                 "last_source": latest.source if latest else None,
@@ -43,6 +47,11 @@ def get_market_metrics(db: Session) -> tuple[MarketInsight, list[TrendingSkill],
             most_demanded_skills=[name for name, _ in skills.most_common(10)],
             hiring_hotspots=[HiringHotspot(city=name, job_count=count) for name, count in locations.most_common(5)],
             market_summary=summary, total_jobs=len(listings), data_origin=origin,
+            synthetic_count=synthetic_count, active_count=status_counts["active"],
+            stale_count=status_counts["stale"], unknown_count=status_counts["unknown"],
+            moroccan_count_approx=moroccan_count,
+            internship_count=sum(job.opportunity_type == "internship" for job in listings),
+            pfe_title_count=sum("pfe" in (job.title or "").casefold() for job in listings),
             jobs_by_source=dict(sources), pipeline_status=pipeline, metrics_origin=metrics_origin,
         ),
         [TrendingSkill(name=name, count=count, growth=0.0, category="Observed") for name, count in skills.most_common(20)],

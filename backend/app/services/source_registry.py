@@ -14,6 +14,7 @@ SOURCE_METADATA = {
     "greenhouse": ("employer_ats", "none", "public board API", "board snapshot", "Published jobs only"),
     "lever": ("employer_ats", "none", "public postings API", "skip/limit", "Published jobs only"),
     "ashby": ("employer_ats", "none", "public job posting API", "board snapshot", "Listed jobs only"),
+    "smartrecruiters": ("employer_ats", "none", "public Posting API", "offset/limit", "Public Moroccan postings only"),
 }
 
 
@@ -24,7 +25,7 @@ def get_source_registry(db: Session) -> list[dict]:
     result = []
     for source in sources:
         name = source.source_name
-        provider = name.split("_", 1)[0] if name.startswith(("greenhouse_", "lever_", "ashby_")) else name
+        provider = name.split("_", 1)[0] if name.startswith(("greenhouse_", "lever_", "ashby_", "smartrecruiters_")) else name
         source_type, auth, method, pagination, restriction = SOURCE_METADATA[provider]
         latest = db.query(IngestionRun).filter(IngestionRun.source == name).order_by(IngestionRun.id.desc()).first()
         success = db.query(IngestionRun.finished_at).filter(
@@ -39,7 +40,8 @@ def get_source_registry(db: Session) -> list[dict]:
         ).distinct().limit(30).all()]
         result.append({
             "name": name, "provider": provider, "source_type": source_type,
-            "company": getattr(source, "company", None), "supported_countries": ["provider dependent"],
+            "company": getattr(source, "company", getattr(source, "company_name", None)),
+            "supported_countries": ["MA"] if provider == "smartrecruiters" else ["provider dependent"],
             "supported_cities": [], "observed_locations": observed,
             "supported_opportunity_types": ["job", "internship"],
             "authentication": auth, "integration_method": method,

@@ -492,6 +492,8 @@ def match_profile_to_jobs(
             explanation=explanation,
             created=job.get("created"),
             is_demo=bool(job.get("is_demo", False)),
+            listing_status=job.get("listing_status", "unknown"),
+            source_references=job.get("source_references", []),
         ))
 
     results.sort(key=lambda x: x.match_percentage, reverse=True)
@@ -639,6 +641,8 @@ def _keyword_match_fallback(
             explanation=explanation,
             created=job.get("created"),
             is_demo=bool(job.get("is_demo", False)),
+            listing_status=job.get("listing_status", "unknown"),
+            source_references=job.get("source_references", []),
         ))
 
     results.sort(key=lambda x: x.match_percentage, reverse=True)

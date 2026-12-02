@@ -23,6 +23,7 @@ class ProfileInput(BaseModel):
         description="Minimum match percentage threshold (0-100)"
     )
     opportunity_type: Literal["auto", "job", "internship"] = "auto"
+    include_demo: bool = False
 
 
 class SaveJobRequest(BaseModel):
@@ -71,6 +72,8 @@ class JobResult(BaseModel):
     explanation: Optional[MatchExplanation] = None
     created: Optional[str] = None
     is_demo: bool = False
+    listing_status: Literal["unknown", "active", "stale", "expired", "demo"] = "unknown"
+    source_references: list[dict[str, str]] = []
 
 
 class SkillAnalysis(BaseModel):
@@ -160,6 +163,14 @@ class MarketInsight(BaseModel):
     salary_range_mad: Optional[str] = None
     market_summary: str = ""
     total_jobs: int = 0
+    synthetic_count: int = 0
+    active_count: int = 0
+    stale_count: int = 0
+    unknown_count: int = 0
+    moroccan_count_approx: int = 0
+    internship_count: int = 0
+    pfe_title_count: int = 0
+    coverage_method: str = "location string heuristic"
     data_origin: str = "stored"
     jobs_by_source: dict[str, int] = {}
     pipeline_status: dict = {}

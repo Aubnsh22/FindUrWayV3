@@ -3,6 +3,8 @@ import io
 from docx import Document
 from httpx import AsyncClient, ASGITransport
 from app.main import app
+from app.models.db_models import JobListing
+from app.services.job_source_manager import JobSourceManager
 
 
 @pytest.fixture
@@ -50,7 +52,7 @@ async def test_analyze_valid(client):
 
 @pytest.mark.asyncio
 async def test_prompt_specific_internship_city(client):
-    response = await client.post("/api/analyze", json={"text": "I know Python and SQL. Seeking a data engineering internship in Tangier."})
+    response = await client.post("/api/analyze", json={"text": "I know Python and SQL. Seeking a data engineering internship in Tangier.", "include_demo": True})
     assert response.status_code == 200
     data = response.json()
     assert data["search_context"]["opportunity_type"] == "internship"
@@ -81,6 +83,35 @@ async def test_jobs_search(client):
     assert resp.status_code == 200
     data = resp.json()
     assert "jobs" in data
+
+
+@pytest.mark.asyncio
+async def test_real_local_results_skip_external_fetch(client, setup_db, monkeypatch):
+    for i in range(10):
+        setup_db.add(JobListing(job_id=f"fixture:real-{i}", title="Data Engineer",
+                                company="Example", location="Casablanca", description="Python SQL pipelines",
+                                category="Data Engineering", source="fixture", is_demo=False))
+    setup_db.add(JobListing(job_id="fixture:demo", title="Data Engineer", company="Demo",
+                            location="Casablanca", description="Python", category="Data Engineering",
+                            source="fixture", is_demo=True))
+    setup_db.add(JobListing(job_id="fixture:expired", title="Data Engineer", company="Expired",
+                            location="Casablanca", description="Python", category="Data Engineering",
+                            source="fixture", is_demo=False, listing_status="expired"))
+    setup_db.commit()
+
+    async def forbidden_fetch(*args, **kwargs):
+        raise AssertionError("local sufficiency should skip providers")
+
+    monkeypatch.setattr(JobSourceManager, "fetch_all", forbidden_fetch)
+    result = await client.post("/api/analyze", json={"text": "Seeking a data engineer job in Casablanca with Python and SQL"})
+    assert result.status_code == 200
+    assert result.json()["search_context"]["external_searched"] is False
+    assert len(result.json()["jobs"]) == 10  # identical titles can be distinct requisitions
+    assert all(not job["is_demo"] for job in result.json()["jobs"])
+    browse = await client.get("/api/jobs/search?query=Data+Engineer&location=Casablanca")
+    assert browse.json()["total"] == 10
+    browse_demo = await client.get("/api/jobs/search?query=Data+Engineer&location=Casablanca&include_demo=true")
+    assert browse_demo.json()["total"] == 11
 
 
 @pytest.mark.asyncio

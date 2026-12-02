@@ -67,7 +67,7 @@ function JobCard({ job, index, onSave, savedIds }) {
 
   const pct = job.match_percentage
   const pctLabel = pct >= 70 ? 'Strong' : pct >= 50 ? 'Good' : pct >= 30 ? 'Moderate' : 'Low'
-  const isMorocco = /morocco|maroc|casablanca|rabat|temara|kenitra|tanger|fes|marrakech|agadir/i.test(job.location)
+  const isMorocco = /morocco|maroc|casablanca|rabat|temara|kenitra|tanger|tangier|fes|fez|marrakech|agadir|meknes|oujda|tetouan|al hoceima|mohammedia|nador|safi|settat|dakhla/i.test(job.location)
 
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
@@ -83,6 +83,9 @@ function JobCard({ job, index, onSave, savedIds }) {
           {job.is_demo && <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded">Synthetic demo listing</span>}
           {job.opportunity_type === 'internship' && <span className="ml-2 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-1 rounded">Internship</span>}
           {job.source && <span className="ml-2 text-[10px] font-medium text-[#4A544C] bg-black/[0.04] px-2 py-1 rounded">Source: {job.source === 'arbeitnow' ? 'Arbeitnow' : job.source === 'france_travail' ? 'France Travail' : job.source === 'adzuna' ? 'Adzuna' : job.source}</span>}
+          {!job.is_demo && job.listing_status === 'active' && <span className="ml-2 text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-1 rounded">Present in source feed</span>}
+          {!job.is_demo && job.listing_status === 'stale' && <span className="ml-2 text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-1 rounded">Not seen in latest source poll</span>}
+          {!job.is_demo && (!job.listing_status || job.listing_status === 'unknown') && <span className="ml-2 text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-1 rounded">Current status unknown</span>}
           <div className="flex items-start justify-between gap-3 mb-1">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <span className="sm:hidden text-xs font-bold font-mono text-[#111111] bg-[#111111]/[0.06] px-2 py-0.5 rounded-md">{pct.toFixed(0)}%</span>
@@ -106,7 +109,7 @@ function JobCard({ job, index, onSave, savedIds }) {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#4A544C] mb-3">
             <span className="flex items-center gap-1"><Building2 className="w-3 h-3 text-[#768278]" />{job.company}</span>
             <span className="flex items-center gap-1"><MapPin className="w-3 h-3 text-[#768278]" />{job.location}</span>
-            {salary && <span className="flex items-center gap-1"><DollarSign className="w-3 h-3 text-[#768278]" />{salary}</span>}
+            {salary ? <span className="flex items-center gap-1"><DollarSign className="w-3 h-3 text-[#768278]" />{salary}</span> : <span>Compensation not stated</span>}
             {job.created && <span className="flex items-center gap-1"><Calendar className="w-3 h-3 text-[#768278]" />{timeAgo(job.created)}</span>}
           </div>
 

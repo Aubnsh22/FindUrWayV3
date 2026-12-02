@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from time import monotonic
 from typing import List, Dict, Optional
 from app.services.base_source import BaseJobSource
 from app.services.adzuna_source import AdzunaSource
@@ -7,6 +8,9 @@ from app.services.france_travail_service import FranceTravailService
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
+_SEARCH_CACHE: dict[tuple, tuple[float, list[dict]]] = {}
+_SEARCH_INFLIGHT: dict[tuple, asyncio.Task] = {}
+SEARCH_CACHE_SECONDS = 300
 
 SEARCH_QUERIES = {
     "Data Science": "data scientist",
@@ -39,6 +43,14 @@ class JobSourceManager:
                 if len(parts) != 3:
                     raise ValueError("ATS_BOARDS entries must be provider:board:company")
                 self._sources.append(ATSJobSource(*parts))
+        companies = get_settings().SMARTRECRUITERS_COMPANIES.strip()
+        if companies:
+            from app.services.smartrecruiters_source import SmartRecruitersSource
+            for entry in companies.split(";"):
+                parts = entry.strip().split(":", 1)
+                if len(parts) != 2:
+                    raise ValueError("SMARTRECRUITERS_COMPANIES entries must be identifier:company")
+                self._sources.append(SmartRecruitersSource(*parts))
 
     @property
     def sources(self) -> List[BaseJobSource]:
@@ -48,13 +60,40 @@ class JobSourceManager:
         return [s.source_name for s in self._sources]
 
     async def fetch_all(self, query: str = "", **kwargs) -> List[Dict]:
-        """Fetch jobs from all sources in parallel."""
-        tasks = [s.fetch_jobs(query=query, **kwargs) for s in self._sources]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        """Fetch in parallel, coalescing concurrent requests for the same intent."""
+        key = (query.casefold().strip(), tuple(sorted((k, str(v)) for k, v in kwargs.items())),
+               tuple(self.get_source_names()))
+        cached = _SEARCH_CACHE.get(key)
+        if cached and monotonic() - cached[0] < SEARCH_CACHE_SECONDS:
+            return [dict(row) for row in cached[1]]
+        task_key = (id(asyncio.get_running_loop()), key)
+        task = _SEARCH_INFLIGHT.get(task_key)
+        if task is None:
+            task = asyncio.create_task(self._fetch_all_uncached(query, **kwargs))
+            _SEARCH_INFLIGHT[task_key] = task
+        try:
+            jobs = await asyncio.wait_for(asyncio.shield(task), timeout=25)
+            if len(_SEARCH_CACHE) >= 256:
+                oldest = min(_SEARCH_CACHE, key=lambda item: _SEARCH_CACHE[item][0])
+                _SEARCH_CACHE.pop(oldest, None)
+            _SEARCH_CACHE[key] = (monotonic(), jobs)
+            return [dict(row) for row in jobs]
+        finally:
+            if task.done():
+                _SEARCH_INFLIGHT.pop(task_key, None)
+
+    async def _fetch_all_uncached(self, query: str, **kwargs) -> List[Dict]:
+        semaphore = asyncio.Semaphore(4)
+
+        async def bounded(source):
+            async with semaphore:
+                return await asyncio.wait_for(source.fetch_jobs(query=query, **kwargs), timeout=20)
+
+        results = await asyncio.gather(*(bounded(source) for source in self._sources), return_exceptions=True)
         all_jobs = []
         for source, result in zip(self._sources, results):
             if isinstance(result, Exception):
-                logger.error(f"{source.source_name} failed: {result}")
+                logger.warning("source_search_failed source=%s error_type=%s", source.source_name, type(result).__name__)
                 continue
             all_jobs.extend(result)
         return self._deduplicate(all_jobs)

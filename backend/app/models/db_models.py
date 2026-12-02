@@ -64,7 +64,15 @@ class JobListing(Base):
     is_demo = Column(Boolean, nullable=False, default=False)
     opportunity_type = Column(String(30), nullable=False, default="job")
     fetched_at = Column(DateTime(timezone=True), server_default=func.now())
-    __table_args__ = (Index("ix_job_source_category", "source", "category"),)
+    first_seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_verified_at = Column(DateTime(timezone=True), nullable=True)
+    listing_status = Column(String(30), nullable=False, default="unknown")
+    missing_polls = Column(Integer, nullable=False, default=0)
+    __table_args__ = (
+        Index("ix_job_source_category", "source", "category"),
+        Index("ix_job_source_freshness", "source", "listing_status", "last_seen_at"),
+    )
 
 
 class User(Base):

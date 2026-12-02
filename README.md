@@ -2,13 +2,13 @@
 
 FindUrWayV3 helps job seekers compare a CV or profile with stored vacancies and inspect the origin of job-market figures. It upgrades the existing FindUrWayV2 FastAPI, SQLAlchemy and React application in a **separate repository with preserved history**. The original V2 repository is not a runtime dependency.
 
-This is a **verified local engineering demonstration**, not a production deployment. At the final local check the isolated V3 database held 154 listings: 128 Arbeitnow feed records and 26 clearly labeled synthetic fixtures across 57 locations. Feed contents change. The historical V2 report of 516 listings is not a verified V3 dataset.
+This is a **verified local engineering demonstration**, not a production deployment. On 2026-12-02 the isolated V3 database held **1,058 source-unique real records** and **26 synthetic fixtures**. A location-string heuristic identified 471 Morocco-related records, including 21 classified internships and seven titles containing PFE. Of the real records, 1,018 were observed in a successful recent source poll and 40 have unknown current status. These are collected-source counts, not a census of the Moroccan job market or a cross-source canonical-unique count. Feed contents change.
 
 ## Architecture and data lifecycle
 
 ```mermaid
 flowchart LR
-  A[Adzuna / France Travail / Arbeitnow or demo fixtures] --> B[Airflow daily collection]
+  A[Adzuna / France Travail / Arbeitnow / employer ATS feeds] --> B[Airflow daily collection]
   B --> C[Pydantic + Pandera validation]
   C -->|rejected| Q[(Rejected jobs)]
   C -->|direct mode| P[(V3 PostgreSQL)]
@@ -20,6 +20,9 @@ flowchart LR
   P --> S[PySpark historical batch]
   T --> F[FastAPI analytics]
   P --> M[BM25 + role rules + optional embeddings]
+  P --> L[Local-first search]
+  A -->|when local results are thin| L
+  L --> M
   CV[CV / profile] --> M
   M --> F
   F --> R[React dashboard]
@@ -27,9 +30,18 @@ flowchart LR
 
 Airflow owns the schedule and provider collection. Kafka is an optional transport between validation and storage. The producer uses `job_id` as its partition key and publishes version 1 JSON events to `findurwayv3.jobs.normalized.v1` (three partitions). The `findurwayv3-job-persistence-v1` consumer group commits offsets only after PostgreSQL commits. Invalid messages go to `findurwayv3.jobs.deadletter.v1` and `rejected_jobs`. An operational failure exits the consumer without committing the offset, so a restart replays the event. The unique `job_id` constraint makes replay safe. Local Kafka uses one broker and is not fault tolerant.
 
-The [Arbeitnow public feed](https://www.arbeitnow.com/blog/job-board-api) adds listings from several European job sites without an API key; V3 retains the original Arbeitnow listing URL and names the source in results. Its [terms](https://www.arbeitnow.com/terms/) require a link back. It can be disabled with `ARBEITNOW_ENABLED=false`. [LinkedIn's documented job API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview) is restricted to approved partners and concerns posting, so V3 offers a **direct LinkedIn search link** constructed from the user's prompt; it does not ingest or rank LinkedIn listings.
+The [Arbeitnow public feed](https://www.arbeitnow.com/blog/job-board-api) adds listings from several European job sites; V3 retains original URLs and source labels. Its [terms](https://www.arbeitnow.com/terms/) require a link back. Configured employer adapters use the documented public job feeds of [Greenhouse](https://docs.greenhouse.io/job-board), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) and [SmartRecruiters](https://developers.smartrecruiters.com/reference/v1listpostings). SmartRecruiters collection is restricted to public Moroccan postings for selected employers. LinkedIn and Indeed are **direct external search links**, never represented as ingested results.
 
-`JobEvent` enforces identifiers, timestamps, normalized skills and salary ordering. Pandera checks batch fields and allowed sources. Records are classified as valid, safely repaired or rejected; rejections are retained. The API reports ingestion runs, rejection counts and data origin. External provider failures are not silently replaced by demos; synthetic listings are used only with `DEMO_MODE=true`.
+| Public feed | Real rows observed locally | Morocco scope |
+| --- | ---: | --- |
+| Arbeitnow | 140 | International / remote feed |
+| Taptap Send, Harmattan AI, Theodo, RWS ATS boards | 486 | Employer-specific, mixed geography |
+| Inetum, ALTEN, Digital Virgo, Scalian on SmartRecruiters | 432 | API `country=ma` |
+| Adzuna / France Travail | 0 live-authenticated in this environment | Credentials unavailable |
+
+These rows sum to the 1,058 real source records; current source counts can be inspected through `/api/jobs/sources`. The four SmartRecruiters boards contributed 432 Moroccan records at the collection time. `ATS_BOARDS` and `SMARTRECRUITERS_COMPANIES` configure the allowlisted employer identifiers. The public ATS API hosts are fixed in code, so a user's prompt cannot choose an outbound network target.
+
+`JobEvent` enforces identifiers, timestamps, normalized skills and salary ordering. Pandera checks batch fields and allowed sources. Records are classified as valid, safely repaired or rejected; rejections are retained. The API reports ingestion runs, rejection counts, source freshness and data origin. External provider failures are not silently replaced by demos; synthetic listings are used only with `DEMO_MODE=true` and excluded from ordinary search and dbt market metrics. Complete employer-board polls update first/last-seen status. Missing records become stale, then expired only after a second successful complete poll and at least 24 hours; a failed or implausibly small poll does not expire rows.
 
 ## Components and analytics
 
@@ -45,7 +57,7 @@ The [Arbeitnow public feed](https://www.arbeitnow.com/blog/job-board-api) adds l
 
 The dbt lineage is `job_listings` → `stg_jobs`, `stg_companies`, `stg_skills` → `int_job_skills` → `fct_job_market`, `mart_skill_demand`, `mart_salary_trends`. Dashboard skill counts read `mart_skill_demand` when available and fall back to listing skills otherwise. Category, location and source counts come from stored listings. Salary figures should only be interpreted when a source provides reliable comparable amounts; the mart excludes demo rows. No fabricated growth percentage is presented as a measured trend.
 
-Matching keeps the existing role-aware deterministic score and adds BM25 lexical relevance. Install `backend/requirements-nlp.txt` and set `NLP_ENABLED=true` to use `all-MiniLM-L6-v2` Sentence Transformers embeddings and cosine similarity. The prompt parser recognizes requested roles, internships, remote work and more than 25 city names; a city or opportunity choice in the form overrides inference. Explicit city and internship constraints are applied before ranking, and duplicate positions are collapsed. Results expose matching skills, missing required skills, semantic relevance, business-rule contribution and a short explanation. Scores are heuristic match scores, **not probabilities of getting hired**. The optional model download and warm-up increase startup time; deterministic scoring remains available without it.
+Matching keeps the existing role-aware deterministic score and adds BM25 lexical relevance. Install `backend/requirements-nlp.txt` and set `NLP_ENABLED=true` to use `all-MiniLM-L6-v2` Sentence Transformers embeddings and cosine similarity. A deterministic parser recognizes English, French, Arabic and common Moroccan Darija phrasing for roles, internships, PFE, city aliases, paid-only and junior constraints. It is rule-based, so this is **partial multilingual coverage**, not a validated general language model. A city or opportunity choice in the form overrides inference. Hard constraints are reapplied after retrieval; exact canonical URLs are collapsed while distinct requisitions with the same title remain separate. Results expose matching skills, missing required skills, semantic relevance, business-rule contribution and a short explanation. Scores are heuristic match scores, **not probabilities of getting hired**. The optional model download and warm-up increase startup time; deterministic scoring remains available without it. LangChain, LangGraph, pgvector and cross-encoder reranking are not yet implemented.
 
 ## Local setup (PowerShell, Windows)
 
@@ -69,12 +81,14 @@ For a fresh V3 database, the API or ingestion process creates application tables
 
 ```powershell
 New-Item -ItemType Directory -Force data/backups | Out-Null
-docker compose --env-file .env exec -T postgres pg_dump -U findurwayv3 -d findurwayv3 --format=plain > data/backups/findurwayv3-before-migration.sql
+docker compose --env-file .env exec -T postgres pg_dump -U findurwayv3 -d findurwayv3 -Fc -f /tmp/findurwayv3-before-migration.dump
+docker cp findurwayv3-postgres-1:/tmp/findurwayv3-before-migration.dump data/backups/findurwayv3-before-migration.dump
 Get-Content backend/migrations/001_v3_additive.sql -Raw | docker compose --env-file .env exec -T postgres psql -U findurwayv3 -d findurwayv3
 Get-Content backend/migrations/002_opportunity_type.sql -Raw | docker compose --env-file .env exec -T postgres psql -U findurwayv3 -d findurwayv3
+Get-Content backend/migrations/003_job_freshness.sql -Raw | docker compose --env-file .env exec -T postgres psql -v ON_ERROR_STOP=1 -U findurwayv3 -d findurwayv3
 ```
 
-The backup directory is ignored by Git. Restore only after reviewing the target database. The migration adds columns and tables and does not delete rows.
+The backup directory is ignored by Git. Restore only after reviewing the target V3 database; `pg_restore` of a dump is a recovery operation that can replace data. These migrations are additive and do not delete rows.
 
 Start the API and frontend in separate terminals:
 
@@ -91,7 +105,7 @@ Open `http://localhost:5174`, `http://localhost:8001/docs`, and `http://localhos
 
 ### Ingestion and orchestration
 
-With `DEMO_MODE=true` in `.env`, providers yield clearly labeled synthetic fixtures when credentials are absent. For direct persistence set `INGESTION_TRANSPORT=direct`; for event transport set it to `kafka` and run the consumer. Set provider variables in `.env` for live collection, then disable demo mode. Live provider authentication was not verified here.
+With `DEMO_MODE=true` in `.env`, credentialed providers yield clearly labeled synthetic fixtures when credentials are absent. For direct persistence set `INGESTION_TRANSPORT=direct`; for event transport set it to `kafka` and run the consumer. The public ATS and Arbeitnow feeds work without API credentials; set `DEMO_MODE=false` to prevent new fixtures. Adzuna and France Travail live authentication was not verified here.
 
 ```powershell
 $env:PYTHONPATH = 'backend'
@@ -134,12 +148,12 @@ $env:PYTHONPATH = 'backend'
 
 Measured on the local V3 environment on 2026-12-02:
 
-- Backend suite: **41 passed**. Spark transformation test: **1 passed** in a Python environment with PySpark installed. Frontend production build: passed; Vite reported a bundle over 500 kB.
+- Backend suite: **58 passed** after the source, search and freshness additions. Spark transformation test: **1 passed** in the earlier Python environment with PySpark installed; it was not rerun because its transformation code did not change. Frontend production build: passed; Vite reported a bundle over 500 kB.
 - PostgreSQL/Kafka integration: the initial 20 demo events persisted and replayed without duplicates. One deliberately invalid event reached the dead letter topic and `rejected_jobs`. A later feed run added 128 real Arbeitnow rows and six more synthetic rows; source snapshots changed between runs.
 - Airflow DAG import and three `dags test` runs succeeded: direct mode, Kafka replay mode, and Kafka mode with the Arbeitnow feed. The V3 consumer processed the events; repeated identifiers did not add duplicate rows.
-- dbt built **7 models** over 154 rows and passed **19 tests** on isolated PostgreSQL. The API smoke check returned ready, 154 stored jobs, 50 search hits, 20 matching results, mixed demo/real origin and `dbt_mart_skill_demand` as its skill metric source.
-- Prompt checks returned one Tangier data engineering internship fixture and 13 real Berlin software engineering listings from Arbeitnow. The direct LinkedIn link was present but its external results were not ingested.
-- The Docker API returned `/ready` and 154 stored jobs, and a Berlin marketing internship prompt returned one real Arbeitnow listing. The Vite proxy served the same market response.
+- dbt built **7 models** over **1,058 real search-visible rows** and passed **20 tests** on isolated PostgreSQL. The market API returned 1,058 real, 26 synthetic excluded from metrics, 1,018 active on a recent source poll, 471 approximate Morocco and `dbt_mart_skill_demand` as its skill metric source.
+- A Darija PFE prompt returned **seven real Casablanca PFE listings** from stored employer data without an external provider call. `/api/jobs/sources` returned 13 entries, including LinkedIn and Indeed as link-only entries. A local browse request for Casablanca PFE returned eight source records; the browse endpoint searches descriptions as well as titles.
+- The earlier Docker API and Vite proxy smoke checks covered the original V3 baseline. The updated backend was exercised through FastAPI's ASGI transport; the current Docker image has not yet been rebuilt for this increment.
 - Spark processed **100,000 synthetic rows in 14.79 seconds** on local `local[2]` with Java 21. The result had 50,000 rows per category and two distinct skills per category. This is a local benchmark, not a distributed throughput claim.
 - `EXPLAIN (ANALYZE, BUFFERS)` for the indexed `(source, category)` lookup returned two rows with **0.111 ms execution time** on this tiny dataset. This result cannot predict large-table latency.
 
@@ -150,10 +164,12 @@ GitHub Actions runs backend tests, the frontend build and a separate Spark test.
 ## Limits and safety
 
 - External Adzuna and France Travail credentials were unavailable, so live authentication, pagination and rate-limit behavior have unit coverage but no successful live integration test.
-- The free Arbeitnow feed covers primarily European jobs, does not guarantee a match in a requested city, and can change or revoke access. Stored listings have no automated expiry check yet. LinkedIn remains an external search link because approved API access is unavailable.
+- The free Arbeitnow feed covers primarily European jobs, does not guarantee a match in a requested city, and can change or revoke access. Expiry reconciliation currently covers complete employer-board polls in direct mode; 40 historical rows still have unknown status. LinkedIn and Indeed remain external search links. Moroccan boards such as ReKrute, Emploi.ma and ANAPEC are not ingested because authorized API/feed access has not yet been verified.
 - Local Kafka is a one-broker PLAINTEXT demonstration. Add authentication, replication, retention policy, lag export, deployment supervision and capacity testing before production traffic. The consumer exits on an operational error and relies on restart/replay; it has no bounded retry queue for transient database failures.
 - Airflow standalone uses SQLite metadata for local demonstration. Use a supported multi-service Airflow deployment and external metadata database for shared environments.
-- The React dashboard was visually checked on the Insights page. A full cross-browser flow and large-data UX load test have not been completed.
+- The React dashboard was previously visually checked on the Insights page. The new source-status badges passed a production build, but fresh screenshots, a full cross-browser flow and a large-data UX load test have not been completed.
+- Federated search uses bounded provider calls and a per-process five-minute cache; it has no distributed cache, provider-specific circuit breaker or persisted checkpoint. Exact-URL deduplication is conservative, and full cross-source canonical identity with durable source references remains future work.
+- No LangChain/LangGraph runtime, persistent conversation memory, pgvector index, multilingual embedding evaluation, cross-encoder, larger relevance benchmark, live Spark batch or real alert delivery is claimed in this increment. The prior five-query NLP result still shows no measured advantage for embeddings.
 - The historical V2 Git history contains credentials committed in an old Compose file. Current V3 files remove them, but preserving history retains old commits. The credential owner should rotate those keys. Do not copy V2 secrets into V3.
 - There is no production deployment evidence or service-level reliability measurement. Demo rows and observed metrics are labeled; the salary mart excludes demo data.
 

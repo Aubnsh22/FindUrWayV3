@@ -9,6 +9,7 @@ _test_dir = tempfile.TemporaryDirectory(prefix="findurwayv3-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{(Path(_test_dir.name) / 'tests.db').as_posix()}"
 os.environ["ARBEITNOW_ENABLED"] = "false"
 os.environ["ATS_BOARDS"] = ""
+os.environ["SMARTRECRUITERS_COMPANIES"] = ""
 os.environ["DEMO_MODE"] = "true"
 
 from app.database import Base, engine, SessionLocal, init_db
