@@ -84,6 +84,14 @@ SHORT_SKILLS = {"r", "go", "c#", "c++", "sql", "css", "html", "nlp", "git", "rag
 #   4. BI/analytics penalization for web/engineering roles
 
 ROLES = {
+    "software": {
+        "keywords": {"software engineer", "software development", "backend", "api", "testing", "microservices"},
+        "core_skills": {"python", "java", "c#", "go", "sql", "git", "rest api", "docker"},
+        "penalize": {"power bi", "tableau", "business intelligence"},
+        "bi_penalize": {},
+        "weight_boost": 1.15,
+        "cluster": "software",
+    },
     "javascript_fullstack": {
         "keywords": {"react", "next.js", "node.js", "express", "typescript", "javascript", "full stack", "fullstack", "rest api", "html", "css", "tailwindcss", "frontend", "backend"},
         "core_skills": {"javascript", "typescript", "react", "node.js", "express", "sql", "git", "rest api"},
@@ -173,6 +181,7 @@ ANALYTICS_SKILLS = {"statistics", "data analysis", "data science", "spss", "sas"
 
 # ─── Role → job category mapping ───
 ROLE_CATEGORY_MAP = {
+    "software": "Software Engineering",
     "javascript_fullstack": "Software Engineering",
     "frontend": "Software Engineering",
     "backend_node": "Software Engineering",

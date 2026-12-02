@@ -7,6 +7,12 @@ models:
         data_tests: [unique, not_null]
       - name: source
         data_tests: [not_null]
+      - name: opportunity_type
+        description: Job or internship, inferred from source metadata and title.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['job', 'internship']}
   - name: stg_companies
     columns:
       - name: company

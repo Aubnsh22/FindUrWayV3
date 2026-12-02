@@ -4,6 +4,7 @@ from typing import List, Dict, Optional
 from app.services.base_source import BaseJobSource
 from app.services.adzuna_source import AdzunaSource
 from app.services.france_travail_service import FranceTravailService
+from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,9 @@ class JobSourceManager:
     def _register_sources(self):
         self._sources.append(AdzunaSource())
         self._sources.append(FranceTravailService())
+        if get_settings().ARBEITNOW_ENABLED:
+            from app.services.arbeitnow_source import ArbeitnowSource
+            self._sources.append(ArbeitnowSource())
 
     @property
     def sources(self) -> List[BaseJobSource]:

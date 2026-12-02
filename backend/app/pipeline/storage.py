@@ -13,6 +13,7 @@ def persist_event(db: Session, event: JobEvent) -> bool:
         salary_min=event.salary_min, salary_max=event.salary_max,
         category=event.category, url=event.url, source=event.source,
         skills=event.skills, published_at=event.published_at, is_demo=event.is_demo,
+        opportunity_type=event.opportunity_type,
     )
     dialect = db.get_bind().dialect.name
     if dialect == "postgresql":

@@ -8,7 +8,7 @@ import {
 import {
   RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar,
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, AreaChart, Area
+  PieChart, Pie, Cell
 } from 'recharts'
 import { MatchRing } from '../components/ui/SharedUI.jsx'
 
@@ -109,11 +109,7 @@ export default function DashboardPage() {
     { name: '<40%', value: results.jobs.filter(j => j.match_percentage < 40).length, color: '#333333' },
   ].filter(d => d.value > 0)
 
-  const momentumData = Array.from({ length: 12 }, (_, i) => ({
-    month: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i],
-    demand: Math.round(40 + Math.random() * 40 + i * 3),
-    match: Math.round(30 + Math.random() * 30 + i * 2),
-  }))
+  const sourceData = Object.entries(results.market_intel?.jobs_by_source || {}).map(([source, count]) => ({ source, count }))
 
   return (
     <div className="pt-20 pb-16">
@@ -215,24 +211,17 @@ export default function DashboardPage() {
 
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="glass-card p-6">
             <h3 className="text-base font-bold text-text-white mb-5 flex items-center gap-2">
-              <Activity className="w-4 h-4 text-neon-green" /> Market Momentum
+              <Activity className="w-4 h-4 text-neon-green" /> Stored Listings by Source
             </h3>
             <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={momentumData}>
-                  <defs>
-                    <linearGradient id="demandGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#000000" stopOpacity={0.15} />
-                      <stop offset="100%" stopColor="#000000" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="month" tick={{ fill: '#768278', fontSize: 10 }} axisLine={false} tickLine={false} />
+              {sourceData.length ? <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={sourceData}>
+                  <XAxis dataKey="source" tick={{ fill: '#768278', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: '#768278', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <Tooltip {...tooltipStyle} />
-                  <Area type="monotone" dataKey="demand" stroke="#000000" fill="url(#demandGrad)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="match" stroke="#1A1A1A" fill="transparent" strokeWidth={1.5} strokeDasharray="4 4" />
-                </AreaChart>
-              </ResponsiveContainer>
+                  <Bar dataKey="count" fill="#111111" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer> : <p className="text-sm text-text-mid">No stored listings yet.</p>}
             </div>
           </motion.div>
 

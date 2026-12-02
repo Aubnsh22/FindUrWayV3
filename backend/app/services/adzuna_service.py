@@ -291,6 +291,26 @@ def _get_demo_jobs(query: str = "") -> List[Dict]:
             "url": "https://www.deloitte.com/careers",
             "created": "2024-12-12T10:00:00Z",
         },
+        {
+            "job_id": "demo_013", "title": "Data Engineering Internship", "company": "Atlas Demo Labs",
+            "location": "Tangier, Morocco", "description": "Synthetic internship: build Python and SQL data pipelines with Spark and Airflow under supervision.",
+            "salary_min": None, "salary_max": None, "category": "Data Engineering", "url": "", "created": "2026-12-01T10:00:00Z",
+        },
+        {
+            "job_id": "demo_014", "title": "Data Analyst Internship", "company": "Blue Atlas Demo",
+            "location": "Fes, Morocco", "description": "Synthetic internship: analyze datasets with SQL, Python and Power BI and present dashboards.",
+            "salary_min": None, "salary_max": None, "category": "Data Analytics", "url": "", "created": "2026-12-01T10:00:00Z",
+        },
+        {
+            "job_id": "demo_015", "title": "Software Engineering Internship", "company": "Rif Demo Studio",
+            "location": "Marrakech, Morocco", "description": "Synthetic internship: implement React and Python features with tests and code review.",
+            "salary_min": None, "salary_max": None, "category": "Software Engineering", "url": "", "created": "2026-12-01T10:00:00Z",
+        },
+        {
+            "job_id": "demo_016", "title": "Machine Learning Internship", "company": "Souss Demo Research",
+            "location": "Agadir, Morocco", "description": "Synthetic internship: train Python machine learning models and evaluate NLP results.",
+            "salary_min": None, "salary_max": None, "category": "AI / Machine Learning", "url": "", "created": "2026-12-01T10:00:00Z",
+        },
     ]
     
     result = []

@@ -62,6 +62,7 @@ class JobListing(Base):
     skills = Column(JSON, default=list)
     published_at = Column(DateTime(timezone=True), nullable=True)
     is_demo = Column(Boolean, nullable=False, default=False)
+    opportunity_type = Column(String(30), nullable=False, default="job")
     fetched_at = Column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (Index("ix_job_source_category", "source", "category"),)
 

@@ -1,6 +1,8 @@
 """Versioned job event contract and batch quality checks."""
 from datetime import datetime, timezone
 from typing import Any
+from typing import Literal
+import re
 import pandas as pd
 import pandera.pandas as pa
 from pandera import Check, Column
@@ -25,6 +27,7 @@ class JobEvent(BaseModel):
     published_at: datetime | None = None
     ingested_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     is_demo: bool = False
+    opportunity_type: Literal["job", "internship"] = "job"
 
     @field_validator("skills")
     @classmethod
@@ -46,9 +49,10 @@ class JobEvent(BaseModel):
 
 JOB_FRAME_SCHEMA = pa.DataFrameSchema({
     "job_id": Column(str, unique=True, nullable=False),
-    "source": Column(str, Check.isin(["adzuna", "france_travail", "fixture"]), nullable=False),
+    "source": Column(str, Check.isin(["adzuna", "france_travail", "arbeitnow", "fixture"]), nullable=False),
     "title": Column(str, Check.str_length(min_value=2), nullable=False),
     "company": Column(str, nullable=False),
+    "opportunity_type": Column(str, Check.isin(["job", "internship"]), nullable=False),
     "salary_min": Column(float, Check.ge(0), nullable=True, coerce=True),
     "salary_max": Column(float, Check.ge(0), nullable=True, coerce=True),
 }, strict=False)
@@ -75,6 +79,9 @@ def normalize_job(raw: dict[str, Any], source: str) -> tuple[JobEvent, bool]:
     if not skills:
         analysis = extract_skills(f"{title} {raw.get('description') or ''}")
         skills = analysis.technical_skills + analysis.frameworks + analysis.tools
+    opportunity_type = raw.get("opportunity_type") or (
+        "internship" if re.search(r"\b(intern(ship)?|trainee|praktik\w*|stage|stagiaire|werkstudent)\b", title, re.I) else "job"
+    )
     event = JobEvent(
         job_id=f"{source}:{source_id}", source=source, source_job_id=source_id,
         title=title, company=raw.get("company") or "Unknown",
@@ -82,6 +89,7 @@ def normalize_job(raw: dict[str, Any], source: str) -> tuple[JobEvent, bool]:
         skills=skills, category=raw.get("category") or "", url=raw.get("url") or "",
         salary_min=raw.get("salary_min"), salary_max=raw.get("salary_max"),
         published_at=published, is_demo=bool(raw.get("is_demo", False)),
+        opportunity_type=opportunity_type,
     )
     return event, repaired
 
@@ -102,6 +110,7 @@ def validate_batch(records: list[dict[str, Any]], source: str):
                 "job_id": event.job_id, "source": event.source, "title": event.title,
                 "company": event.company, "salary_min": event.salary_min,
                 "salary_max": event.salary_max,
+                "opportunity_type": event.opportunity_type,
             }]))
             seen.add(event.job_id)
             (repaired if changed else valid).append(event)

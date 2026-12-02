@@ -47,6 +47,18 @@ async def test_analyze_valid(client):
 
 
 @pytest.mark.asyncio
+async def test_prompt_specific_internship_city(client):
+    response = await client.post("/api/analyze", json={"text": "I know Python and SQL. Seeking a data engineering internship in Tangier."})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["search_context"]["opportunity_type"] == "internship"
+    assert data["search_context"]["cities"] == ["tangier"]
+    assert data["jobs"]
+    assert all("internship" in job["title"].lower() and "tangier" in job["location"].lower() for job in data["jobs"])
+    assert data["search_links"][0]["source"] == "LinkedIn"
+
+
+@pytest.mark.asyncio
 async def test_jobs_search(client):
     resp = await client.get("/api/jobs/search?query=data+scientist&limit=5")
     assert resp.status_code == 200

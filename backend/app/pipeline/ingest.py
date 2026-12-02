@@ -63,9 +63,12 @@ async def collect_and_ingest() -> list[IngestionRun]:
     runs = []
     for source in manager.sources:
         records = []
-        for category, query in SEARCH_QUERIES.items():
-            for record in await source.fetch_jobs(query=query, results_per_page=20):
-                records.append({**record, "category": category})
+        if source.source_name == "arbeitnow":
+            records = await source.fetch_jobs(query="", results_per_page=100)
+        else:
+            for category, query in SEARCH_QUERIES.items():
+                for record in await source.fetch_jobs(query=query, results_per_page=20):
+                    records.append({**record, "category": category})
         with SessionLocal() as db:
             runs.append(ingest_records(db, records, source.source_name, producer))
     return runs

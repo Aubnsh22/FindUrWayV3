@@ -81,6 +81,8 @@ function JobCard({ job, index, onSave, savedIds }) {
 
         <div className="flex-1 min-w-0">
           {job.is_demo && <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded">Synthetic demo listing</span>}
+          {job.opportunity_type === 'internship' && <span className="ml-2 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-1 rounded">Internship</span>}
+          {job.source && <span className="ml-2 text-[10px] font-medium text-[#4A544C] bg-black/[0.04] px-2 py-1 rounded">Source: {job.source === 'arbeitnow' ? 'Arbeitnow' : job.source === 'france_travail' ? 'France Travail' : job.source === 'adzuna' ? 'Adzuna' : job.source}</span>}
           <div className="flex items-start justify-between gap-3 mb-1">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <span className="sm:hidden text-xs font-bold font-mono text-[#111111] bg-[#111111]/[0.06] px-2 py-0.5 rounded-md">{pct.toFixed(0)}%</span>
@@ -255,6 +257,13 @@ export default function ResultsPage() {
           </div>
         </motion.div>
 
+        {results.search_context && (
+          <div className="mb-5 text-xs text-[#4A544C] flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span>Searching for <strong>{results.search_context.query}</strong>{results.search_context.opportunity_type === 'internship' ? ' internships' : ''}{results.search_context.cities?.length ? ` in ${results.search_context.cities.join(' or ')}` : ''}</span>
+            {results.search_links?.map(link => <a key={link.source} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#3B82F6] underline"><ExternalLink className="w-3 h-3" />{link.label}</a>)}
+          </div>
+        )}
+
         <ProfileHeader results={results} />
 
         <div className="grid lg:grid-cols-[260px_1fr] gap-8">
@@ -331,7 +340,7 @@ export default function ResultsPage() {
               <div className="bg-white/70 border border-black/[0.04] rounded-2xl p-12 text-center">
                 <Briefcase className="w-12 h-12 text-[#768278] mx-auto mb-4" />
                 <h3 className="text-lg font-bold text-[#000000] mb-2">No Matches Found</h3>
-                <p className="text-sm text-[#4A544C]">Try adjusting your filters.</p>
+                <p className="text-sm text-[#4A544C]">No stored or accessible listings meet these preferences. Try another city or search the external link above.</p>
               </div>
             )}
             {filteredJobs.length > pageSize && (

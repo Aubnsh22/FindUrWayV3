@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-// API base — in dev, Vite proxy forwards /api to localhost:8000
+// In development Vite forwards /api to the V3 backend on port 8001.
 const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
@@ -124,9 +124,11 @@ export async function getMarketInsights() {
  * Upload and analyze a CV/resume file
  * @param {File} file - PDF, DOCX, TXT, or image file
  */
-export async function analyzeCV(file) {
+export async function analyzeCV(file, prefs = {}) {
   const formData = new FormData()
   formData.append('file', file)
+  if (prefs.preferred_city) formData.append('preferred_city', prefs.preferred_city)
+  if (prefs.opportunity_type) formData.append('opportunity_type', prefs.opportunity_type)
   const response = await api.post('/analyze/cv', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 120000,

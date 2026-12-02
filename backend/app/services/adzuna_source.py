@@ -23,7 +23,7 @@ class AdzunaSource(BaseJobSource):
     async def fetch_jobs(self, query: str, **kwargs) -> List[Dict]:
         from app.services.adzuna_service import fetch_jobs_from_adzuna
         results_per_page = kwargs.get("results_per_page", 20)
-        return await fetch_jobs_from_adzuna(query=query, results_per_page=results_per_page)
+        return await fetch_jobs_from_adzuna(query=query, location=kwargs.get("location", ""), results_per_page=results_per_page)
 
     async def fetch_jobs_multi_category(
         self, categories: List[str], results_per_category: int = 10

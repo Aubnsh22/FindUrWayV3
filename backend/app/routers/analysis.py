@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from app.models.schemas import (
     ProfileInput, AnalysisResponse, JobResult,
@@ -6,7 +6,8 @@ from app.models.schemas import (
     SectorTrend, HiringHotspot,
 )
 from app.models.db_models import AnalysisHistory, JobListing, User
-from app.services.job_source_manager import JobSourceManager
+from app.services.job_source_manager import JobSourceManager, SEARCH_QUERIES
+from app.services.search_intent import parse_search_intent, matches_constraints
 from app.services.matching_service import match_profile_to_jobs
 from app.services.market_service import get_market_metrics
 from app.services.skill_service import (
@@ -21,6 +22,13 @@ import os
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Analysis"])
+QUERY_ROLES = {
+    "data engineer": "dataengineering", "data scientist": "datascience",
+    "data analyst": "datascience", "machine learning engineer": "aiml",
+    "frontend developer": "frontend", "backend developer": "software",
+    "software engineer": "software", "full stack developer": "fullstack",
+    "devops engineer": "devops", "business intelligence analyst": "datascience",
+}
 
 
 @router.post("/analyze", response_model=AnalysisResponse)
@@ -37,12 +45,17 @@ async def analyze_profile(
         if not top_categories:
             top_categories = ["Data Science", "Software Engineering"]
 
-        manager = JobSourceManager()
-        raw_jobs = await manager.fetch_all_categories(
-            categories=top_categories,
-            results_per_category=8
+        intent = parse_search_intent(
+            profile.text, profile.preferred_city, profile.opportunity_type,
+            fallback_role=SEARCH_QUERIES.get(top_categories[0], "software engineer"),
         )
-        logger.info(f"Fetched {len(raw_jobs)} jobs across {len(top_categories)} categories")
+
+        manager = JobSourceManager()
+        raw_jobs = await manager.fetch_all(
+            query=intent.query, location=intent.cities[0] if len(intent.cities) == 1 else "",
+            opportunity_type=intent.opportunity_type, results_per_page=30,
+        )
+        logger.info("Fetched %d jobs for query=%s across %d sources", len(raw_jobs), intent.query, len(manager.sources))
 
         # Query local cached jobs from database to include Casablanca / Morocco jobs
         db_jobs = db.query(JobListing).filter(JobListing.category.in_(top_categories)).all()
@@ -50,6 +63,7 @@ async def analyze_profile(
         for j in db_jobs:
             raw_db_jobs.append({
                 "job_id": j.job_id,
+                "source": j.source,
                 "title": j.title,
                 "company": j.company,
                 "location": j.location,
@@ -59,26 +73,37 @@ async def analyze_profile(
                 "category": j.category,
                 "url": j.url,
                 "is_demo": j.is_demo,
+                "opportunity_type": j.opportunity_type,
             })
         logger.info(f"Retrieved {len(raw_db_jobs)} jobs from database warehouse")
 
         # Merge local DB jobs and live API jobs (prioritizing local DB Moroccan jobs)
         seen_job_ids = set()
+        seen_positions = set()
         merged_jobs = []
-        for j in raw_db_jobs:
-            if j.get("job_id") not in seen_job_ids:
-                seen_job_ids.add(j.get("job_id"))
+        for original in raw_db_jobs + raw_jobs:
+            j = dict(original)
+            source = j.get("source", "")
+            identifier = str(j.get("job_id", ""))
+            if source and not identifier.startswith(f"{source}:"):
+                identifier = f"{source}:{identifier}"
+            j["job_id"] = identifier
+            position = (j.get("title", "").casefold().strip(),
+                        j.get("company", "").casefold().strip(),
+                        j.get("location", "").casefold().strip())
+            if identifier not in seen_job_ids and position not in seen_positions:
+                seen_job_ids.add(identifier)
+                seen_positions.add(position)
                 merged_jobs.append(j)
-        for j in raw_jobs:
-            if j.get("job_id") not in seen_job_ids:
-                seen_job_ids.add(j.get("job_id"))
-                merged_jobs.append(j)
+
+        merged_jobs = [job for job in merged_jobs if matches_constraints(job, intent)]
 
         matched_jobs = match_profile_to_jobs(
             profile.text, merged_jobs,
             preferred_city=profile.preferred_city,
             min_match_score=profile.min_match_score,
             preferred_categories=profile.preferred_categories,
+            target_role=QUERY_ROLES.get(intent.query, ""),
         )
 
         avg_match = (
@@ -116,6 +141,11 @@ async def analyze_profile(
             avg_match_score=round(avg_match, 1),
             total_jobs_analyzed=len(merged_jobs),
             market_intel=market_intel,
+            search_context={"query": intent.query, "cities": intent.cities,
+                            "opportunity_type": intent.opportunity_type,
+                            "remote_only": intent.remote_only},
+            search_links=[{"source": "LinkedIn", "url": intent.linkedin_url(),
+                           "label": "Search LinkedIn directly (external results)"}],
         )
 
     except Exception:
@@ -131,6 +161,8 @@ def get_market_insights(db: Session = Depends(get_db)):
 @router.post("/analyze/cv", response_model=AnalysisResponse)
 async def analyze_cv(
     file: UploadFile = File(...),
+    preferred_city: str = Form(""),
+    opportunity_type: str = Form("auto"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_optional_user),
 ):
@@ -143,7 +175,7 @@ async def analyze_cv(
         if not text or len(text.strip()) < 20:
             raise HTTPException(status_code=400, detail="Could not extract enough text from CV")
 
-        profile = ProfileInput(text=text)
+        profile = ProfileInput(text=text, preferred_city=preferred_city, opportunity_type=opportunity_type)
         return await analyze_profile(profile, db, current_user)
 
     except HTTPException:

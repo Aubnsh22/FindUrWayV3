@@ -29,3 +29,12 @@ def test_ingestion_replay_is_idempotent(setup_db):
     assert setup_db.query(JobListing).count() == 1
     assert setup_db.query(RejectedJob).count() == 2
     assert setup_db.query(IngestionRun).count() == 2
+
+
+def test_internship_type_is_stored_and_invalid_type_is_rejected(setup_db):
+    run = ingest_records(setup_db, [
+        {"job_id": "stage-1", "title": "Data Engineering Internship", "company": "Example"},
+        {"job_id": "bad-type", "title": "Data Engineer", "company": "Example", "opportunity_type": "volunteer"},
+    ], "fixture")
+    assert (run.inserted_count, run.rejected_count) == (1, 1)
+    assert setup_db.query(JobListing).one().opportunity_type == "internship"

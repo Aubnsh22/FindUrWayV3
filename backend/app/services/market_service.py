@@ -20,8 +20,9 @@ def get_market_metrics(db: Session) -> tuple[MarketInsight, list[TrendingSkill],
     metrics_origin = "job_listings"
     if db.get_bind().dialect.name == "postgresql":
         try:
+            mart_job_count = db.execute(text("SELECT count(*) FROM analytics_v3.fct_job_market")).scalar_one()
             mart_rows = db.execute(text("SELECT skill_name, job_count FROM analytics_v3.mart_skill_demand")).all()
-            if mart_rows or not listings:
+            if mart_job_count == len(listings) and (mart_rows or not listings):
                 skills = Counter({name: count for name, count in mart_rows})
                 metrics_origin = "dbt_mart_skill_demand"
         except SQLAlchemyError:

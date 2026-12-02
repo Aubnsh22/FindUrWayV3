@@ -14,10 +14,12 @@ from app.services.skill_service import (
     GENERIC_ENGINEERING_SKILLS, ROLE_TYPE_SIGNALS,
 )
 from app.services.skill_service import TECHNICAL_SKILLS, FRAMEWORKS_AND_TOOLS
+from app.services.skill_service import ROLES
 
 logger = logging.getLogger(__name__)
 
 ROLE_LABELS = {
+    "software": "Software Engineer",
     "javascript_fullstack": "Full Stack JavaScript Developer",
     "frontend": "Frontend Developer",
     "backend_node": "Node.js Backend Developer",
@@ -356,6 +358,7 @@ def match_profile_to_jobs(
     preferred_city: str = "",
     min_match_score: float = 0.0,
     preferred_categories: List[str] = None,
+    target_role: str = "",
 ) -> List[JobResult]:
     if not jobs:
         return []
@@ -364,6 +367,8 @@ def match_profile_to_jobs(
     all_user_skills = _all_user_skills_from_analysis(profile_skills)
 
     user_role, secondary_role, role_confidence = detect_career_role(profile_skills)
+    if target_role in ROLES:
+        user_role = target_role
     user_domain = detect_user_domain(profile_skills)
     aspirations = detect_aspirations(profile_text)
 
@@ -471,6 +476,8 @@ def match_profile_to_jobs(
 
         results.append(JobResult(
             job_id=job.get("job_id", f"job_{i}"),
+            source=job.get("source", ""),
+            opportunity_type=job.get("opportunity_type", "job"),
             title=job.get("title", "Untitled"),
             company=job.get("company", "Unknown"),
             location=job.get("location", "Remote"),
@@ -616,6 +623,8 @@ def _keyword_match_fallback(
 
         results.append(JobResult(
             job_id=job.get("job_id", f"job_{i}"),
+            source=job.get("source", ""),
+            opportunity_type=job.get("opportunity_type", "job"),
             title=job.get("title", "Untitled"),
             company=job.get("company", "Unknown"),
             location=job.get("location", "Remote"),

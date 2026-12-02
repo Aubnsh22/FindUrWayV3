@@ -444,6 +444,8 @@ function HowItWorks() {
 
 export default function HomePage() {
   const [profileText, setProfileText] = useState('')
+  const [preferredCity, setPreferredCity] = useState('')
+  const [opportunityType, setOpportunityType] = useState('auto')
   const [loading, setLoading] = useState(false)
   const [trendingSkills, setTrendingSkills] = useState([])
   const [trendingLoading, setTrendingLoading] = useState(true)
@@ -482,7 +484,7 @@ export default function HomePage() {
     }
     setLoading(true)
     try {
-      const results = await analyzeProfile(profileText)
+      const results = await analyzeProfile(profileText, { preferred_city: preferredCity, opportunity_type: opportunityType })
       sessionStorage.setItem('analysisResults', JSON.stringify(results))
       sessionStorage.setItem('profileText', profileText)
       navigate('/results')
@@ -618,18 +620,30 @@ export default function HomePage() {
             </div>
 
             {/* Minimal CV Upload Attachment strip */}
+            <div className="px-5 py-3 border-t border-black/[0.03] flex flex-wrap gap-3">
+              <label className="text-[11px] text-text-mid flex-1 min-w-[180px]">Preferred city
+                <input value={preferredCity} onChange={e => setPreferredCity(e.target.value)} placeholder="Any city, or mention cities in your prompt"
+                  className="mt-1 w-full rounded-lg border border-black/10 bg-white/70 px-3 py-2 text-xs text-text-light" maxLength={100} />
+              </label>
+              <label className="text-[11px] text-text-mid flex-1 min-w-[150px]">Opportunity
+                <select value={opportunityType} onChange={e => setOpportunityType(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-black/10 bg-white/70 px-3 py-2 text-xs text-text-light">
+                  <option value="auto">From my prompt</option><option value="job">Jobs</option><option value="internship">Internships</option>
+                </select>
+              </label>
+            </div>
             <div className="px-5 py-3.5 border-t border-black/[0.03] bg-black/[0.002] flex flex-wrap items-center justify-between gap-3">
               <input 
                 type="file" 
                 id="cv-upload" 
-                accept=".pdf,.txt,.png,.jpg,.jpeg" 
+                accept=".pdf,.docx,.txt,.png,.jpg,.jpeg"
                 className="hidden"
                 onChange={async (e) => {
                   const file = e.target.files?.[0]
                   if (!file) return
                   setLoading(true)
                   try {
-                    const results = await analyzeCV(file)
+                    const results = await analyzeCV(file, { preferred_city: preferredCity, opportunity_type: opportunityType })
                     sessionStorage.setItem('analysisResults', JSON.stringify(results))
                     sessionStorage.setItem('profileText', `[CV Upload: ${file.name}]`)
                     navigate('/results')

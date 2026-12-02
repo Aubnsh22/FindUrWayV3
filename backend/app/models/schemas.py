@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional
+from typing import List, Optional, Literal
 from datetime import datetime
 
 
@@ -22,6 +22,7 @@ class ProfileInput(BaseModel):
         0.0, ge=0.0, le=100.0,
         description="Minimum match percentage threshold (0-100)"
     )
+    opportunity_type: Literal["auto", "job", "internship"] = "auto"
 
 
 class SaveJobRequest(BaseModel):
@@ -54,6 +55,8 @@ class MatchExplanation(BaseModel):
 
 class JobResult(BaseModel):
     job_id: str
+    source: str = ""
+    opportunity_type: Literal["job", "internship"] = "job"
     title: str
     company: str
     location: str
@@ -102,6 +105,8 @@ class AnalysisResponse(BaseModel):
     avg_match_score: float
     total_jobs_analyzed: int
     market_intel: Optional["MarketInsight"] = None
+    search_context: dict = {}
+    search_links: list[dict] = []
 
 
 class SavedJobResponse(BaseModel):

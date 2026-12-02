@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     NLP_ENABLED: bool = False
 
     # CORS
-    FRONTEND_URL: str = "http://localhost:5173"
+    FRONTEND_URL: str = "http://localhost:5174"
 
     # JWT
     JWT_SECRET: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     DEMO_MODE: bool = False
+    ARBEITNOW_ENABLED: bool = False
     INGESTION_TRANSPORT: str = "direct"
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:19092"
     KAFKA_TOPIC: str = "findurwayv3.jobs.normalized.v1"
