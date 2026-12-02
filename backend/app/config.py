@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     PORT: int = 8000
     DEMO_MODE: bool = False
     ARBEITNOW_ENABLED: bool = False
+    # Semicolon-separated provider:board:company entries for public employer boards.
+    # Example: greenhouse:example:Example Corp;lever:another:Another Corp
+    ATS_BOARDS: str = "ashby:TaptapSend:Taptap Send;ashby:harmattan-ai:Harmattan AI;lever:theodo:Theodo;lever:rws:RWS"
     INGESTION_TRANSPORT: str = "direct"
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:19092"
     KAFKA_TOPIC: str = "findurwayv3.jobs.normalized.v1"

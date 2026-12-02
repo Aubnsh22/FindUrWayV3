@@ -11,10 +11,16 @@ from app.services.market_service import get_market_metrics
 from typing import List, Optional
 from app.models.schemas import TrendingSkill, JobCategory
 from app.services.job_source_manager import JobSourceManager
+from app.services.source_registry import get_source_registry
 import logging
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
+
+
+@router.get("/sources")
+def source_registry(db: Session = Depends(get_db)):
+    return {"sources": get_source_registry(db)}
 
 
 @router.get("/search")

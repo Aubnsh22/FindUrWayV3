@@ -31,6 +31,14 @@ class JobSourceManager:
         if get_settings().ARBEITNOW_ENABLED:
             from app.services.arbeitnow_source import ArbeitnowSource
             self._sources.append(ArbeitnowSource())
+        boards = get_settings().ATS_BOARDS.strip()
+        if boards:
+            from app.services.ats_source import ATSJobSource
+            for entry in boards.split(";"):
+                parts = entry.strip().split(":", 2)
+                if len(parts) != 3:
+                    raise ValueError("ATS_BOARDS entries must be provider:board:company")
+                self._sources.append(ATSJobSource(*parts))
 
     @property
     def sources(self) -> List[BaseJobSource]:

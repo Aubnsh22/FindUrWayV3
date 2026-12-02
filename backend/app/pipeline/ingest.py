@@ -63,12 +63,22 @@ async def collect_and_ingest() -> list[IngestionRun]:
     runs = []
     for source in manager.sources:
         records = []
-        if source.source_name == "arbeitnow":
-            records = await source.fetch_jobs(query="", results_per_page=100)
-        else:
-            for category, query in SEARCH_QUERIES.items():
-                for record in await source.fetch_jobs(query=query, results_per_page=20):
-                    records.append({**record, "category": category})
+        try:
+            if source.source_name == "arbeitnow" or source.source_name.startswith(("greenhouse_", "lever_", "ashby_")):
+                records = await source.fetch_jobs(query="", results_per_page=500)
+            else:
+                for category, query in SEARCH_QUERIES.items():
+                    for record in await source.fetch_jobs(query=query, results_per_page=20):
+                        records.append({**record, "category": category})
+        except Exception as exc:
+            logger.warning("source_collection_failed source=%s error_type=%s", source.source_name, type(exc).__name__)
+            with SessionLocal() as db:
+                run = IngestionRun(source=source.source_name, status="failed", processed_count=0,
+                                   error=type(exc).__name__, finished_at=datetime.now(timezone.utc))
+                db.add(run)
+                db.commit()
+                runs.append(run)
+            continue
         with SessionLocal() as db:
             runs.append(ingest_records(db, records, source.source_name, producer))
     return runs
