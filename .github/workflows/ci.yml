@@ -2,6 +2,7 @@ name: V3 checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   backend:
