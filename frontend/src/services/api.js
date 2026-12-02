@@ -120,6 +120,15 @@ export async function getMarketInsights() {
   return response.data
 }
 
+export async function searchAssistant(message, options = {}) {
+  const response = await api.post('/assistant/search', { message, ...options }, { timeout: 35000 })
+  return response.data
+}
+
+export async function resetAssistantConversation(conversationId) {
+  await api.delete(`/assistant/conversations/${conversationId}`)
+}
+
 /**
  * Upload and analyze a CV/resume file
  * @param {File} file - PDF, DOCX, TXT, or image file

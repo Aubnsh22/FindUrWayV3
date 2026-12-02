@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # NLP Model
     MODEL_NAME: str = "all-MiniLM-L6-v2"
     NLP_ENABLED: bool = False
+    OLLAMA_ENABLED: bool = False
+    OLLAMA_MODEL: str = "qwen3:4b"
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
 
     # CORS
     FRONTEND_URL: str = "http://localhost:5174"

@@ -56,7 +56,7 @@ ROLE_PHRASES = (
     ("business intelligence", "business intelligence analyst"),
 )
 REQUEST_CUES = re.compile(r"looking for|seeking|searching for|find me|interested in|\bwant\b|\bcherche\b|\brecherche\b|\bveux\b|\bbghit\b|\b3tini\b|\bkanqelleb\b|ابحث|أبحث|بغيت|اريد|أريد", re.I)
-INTERNSHIP = re.compile(r"\b(intern(ship)?|trainee|praktik\w*|stage|stagiaire|pfe|pfa|werkstudent)\b|تدريب|ستاج", re.I)
+INTERNSHIP = re.compile(r"\b(intern(ship)?s?|trainee|praktik\w*|stage|stagiaire|pfe|pfa|werkstudent)\b|تدريب|ستاج", re.I)
 
 
 def _contains(text: str, phrase: str) -> bool:

@@ -1,4 +1,4 @@
-# FindUrWayV3 continuation progress
+﻿# FindUrWayV3 continuation progress
 
 Updated: 2026-12-02. This file records verified work and the next implementation steps; it does not claim the full mission is complete.
 
@@ -13,26 +13,30 @@ Updated: 2026-12-02. This file records verified work and the next implementation
 - Added deterministic English/French/Arabic/Darija intent parsing for Moroccan city aliases, internship/PFE, paid-only, unpaid exclusion and junior constraints. Hard constraints are reapplied after retrieval.
 - Added additive freshness migration 003, per-listing first/last-seen and feed status, plus conservative two-poll expiry only after successful complete employer-board snapshots. A V3 database backup was made before migration at ignored `data/backups/findurwayv3-before-003.dump`.
 - dbt staging now excludes synthetic and expired rows. Seven models built over 1,058 search-visible real rows and 20 data tests passed. The market API reports 1,058 real, 26 synthetic, 1,018 active-on-last-poll, 471 approximate Morocco, using `dbt_mart_skill_demand`.
-- Backend regression: 58 passed. Frontend production build passed. Local API demonstrated seven real Casablanca PFE results for a Darija prompt with no external call, and `/api/jobs/sources` reported 13 entries including two link-only sources.
+- Added an authenticated conversational search API and React Assistant page. A four-node LangGraph workflow applies validated intent, local SQL retrieval, conditional permitted-feed retrieval, BM25 ranking and source-backed explanations. LangChain can use optional Ollama structured profession extraction; no local model was run. Persistent PostgreSQL state retains user-isolated filters for 30 days without prompt transcripts or CV bodies, and offers reset.
+- Added migration 004 after a V3 backup at ignored `data/backups/findurwayv3-before-004.dump`; exercised the rebuilt Docker API with a temporary sanitized account. Darija PFE search returned seven real listings, refinement retained PFE, and reset returned 204. The account was removed after verification.
+- Backend regression: 64 passed. Frontend production build passed. `/api/jobs/sources` reported 13 entries including two link-only sources. The assistant UI could not be visually checked because the browser preview host was unavailable.
 
 ## Current work
 
 - Continue authorized Moroccan source discovery and measure source diversity and freshness.
-- Build structured conversational search on the deterministic retrieval path, then evaluate against difficult multilingual prompts.
+- Expand multilingual relevance evaluation using difficult labeled prompts before adding costly vector and reranking stages.
 
 ## Architectural decisions
 
 - ATS feeds are identified in configuration, not supplied by an end user, to keep outbound hosts fixed and prevent SSRF.
 - Public job-board GET APIs are used only for listed/published postings. Application submission is always delegated to the original employer URL.
 - LinkedIn and Indeed appear as external search links only, never as ingested listings.
+- The graph uses trusted fixed-host adapters. The optional model can propose only a profession that appears in the user text; hard filters come from deterministic parsing. A provider outage leaves local results available and is reported in the response.
+- Graph state is ephemeral for each request; only structured filters and result IDs are persisted per user. This avoids storing sensitive CV content in graph checkpoints.
 - A listing is marked active only after a successful source feed observation. Two successful complete board polls and a 24-hour gap are required before missing records expire; failures and implausible volume drops do not trigger reconciliation.
 
 ## Remaining work / limitations
 
 - Moroccan job boards named in the mission have no verified authorized API integration yet. Direct links and permitted feeds require individual source review.
 - Employer boards broaden coverage but are not a representative sample of the Moroccan market; Moroccan internship/PFE classification is title/type-based and may miss edge cases. Of 1,058 real rows, 40 have unknown current status from an earlier feed pass.
-- Cross-source canonical deduplication and source references, provider-specific checkpoints and persistent query intent are not yet complete. Snapshot expiry is implemented for complete direct-mode employer-board polls, not partial feeds or Kafka publication mode.
-- LangChain, LangGraph, pgvector, reranking, conversation memory, larger NLP evaluations, live Spark analytics, alerts, frontend redesign and screenshots remain future stages. Existing V3 deterministic matching, Kafka, Airflow, Spark and dbt baseline remain in place.
+- Cross-source canonical deduplication and durable source references, provider-specific checkpoints and vector indexing remain incomplete. Snapshot expiry is implemented for complete direct-mode employer-board polls, not partial feeds or Kafka publication mode.
+- The current LangGraph workflow is bounded and useful but has no vector retrieval, cross-encoder, query-refinement loop or free-form RAG. Optional Ollama extraction was not exercised. Larger NLP evaluations, live Spark analytics, alerts, frontend redesign and screenshots remain future stages. Existing V3 deterministic matching, Kafka, Airflow, Spark and dbt baseline remain in place.
 
 ## Verification / reproduction
 
@@ -52,5 +56,5 @@ The verified public API documentation is [Greenhouse Job Board](https://docs.gre
 
 1. Add cross-source canonical references and evaluated conservative deduplication.
 2. Increase legitimate Moroccan coverage by verifying more employer feeds and permitted provider APIs.
-3. Build persistent multilingual conversational intent and a bounded LangGraph workflow on top of the stable search path.
-4. Expand retrieval evaluation beyond the prior five-query baseline, then integrate vector/rerank only if measured useful.
+3. Expand retrieval evaluation beyond the prior five-query baseline, then integrate vector/rerank only if measured useful.
+4. Add more conversational constraints, difficult multilingual tests, grounded comparison answers and measured retrieval latency.

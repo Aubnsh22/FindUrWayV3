@@ -7,7 +7,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.database import engine, init_db
 from app.services import nlp_service
-from app.routers import analysis, auth, jobs, saved_jobs
+from app.routers import analysis, assistant, auth, jobs, saved_jobs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for router in (auth.router, analysis.router, jobs.router, saved_jobs.router):
+for router in (auth.router, analysis.router, assistant.router, jobs.router, saved_jobs.router):
     app.include_router(router)
 
 

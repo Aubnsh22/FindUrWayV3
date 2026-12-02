@@ -86,6 +86,19 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class SearchConversation(Base):
+    """User-isolated search preferences; no CV body or prompt transcript stored."""
+    __tablename__ = "search_conversations"
+
+    id = Column(String(36), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    intent_state = Column(JSON, nullable=False, default=dict)
+    last_job_ids = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class SkillDemand(Base):
     """Data warehouse table: tracks skill demand over time."""
     __tablename__ = "skill_demand"

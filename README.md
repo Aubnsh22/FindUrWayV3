@@ -1,4 +1,4 @@
-# FindUrWayV3
+﻿# FindUrWayV3
 
 FindUrWayV3 helps job seekers compare a CV or profile with stored vacancies and inspect the origin of job-market figures. It upgrades the existing FindUrWayV2 FastAPI, SQLAlchemy and React application in a **separate repository with preserved history**. The original V2 repository is not a runtime dependency.
 
@@ -23,6 +23,11 @@ flowchart LR
   P --> L[Local-first search]
   A -->|when local results are thin| L
   L --> M
+  L --> G[LangGraph bounded search]
+  G -->|validated intent + BM25| F
+  G -->|thin results| A
+  O[Optional Ollama via LangChain] -->|profession extraction only| G
+  X[(User-scoped conversation filters)] <--> G
   CV[CV / profile] --> M
   M --> F
   F --> R[React dashboard]
@@ -57,7 +62,9 @@ These rows sum to the 1,058 real source records; current source counts can be in
 
 The dbt lineage is `job_listings` → `stg_jobs`, `stg_companies`, `stg_skills` → `int_job_skills` → `fct_job_market`, `mart_skill_demand`, `mart_salary_trends`. Dashboard skill counts read `mart_skill_demand` when available and fall back to listing skills otherwise. Category, location and source counts come from stored listings. Salary figures should only be interpreted when a source provides reliable comparable amounts; the mart excludes demo rows. No fabricated growth percentage is presented as a measured trend.
 
-Matching keeps the existing role-aware deterministic score and adds BM25 lexical relevance. Install `backend/requirements-nlp.txt` and set `NLP_ENABLED=true` to use `all-MiniLM-L6-v2` Sentence Transformers embeddings and cosine similarity. A deterministic parser recognizes English, French, Arabic and common Moroccan Darija phrasing for roles, internships, PFE, city aliases, paid-only and junior constraints. It is rule-based, so this is **partial multilingual coverage**, not a validated general language model. A city or opportunity choice in the form overrides inference. Hard constraints are reapplied after retrieval; exact canonical URLs are collapsed while distinct requisitions with the same title remain separate. Results expose matching skills, missing required skills, semantic relevance, business-rule contribution and a short explanation. Scores are heuristic match scores, **not probabilities of getting hired**. The optional model download and warm-up increase startup time; deterministic scoring remains available without it. LangChain, LangGraph, pgvector and cross-encoder reranking are not yet implemented.
+Matching keeps the existing role-aware deterministic score and adds BM25 lexical relevance. Install `backend/requirements-nlp.txt` and set `NLP_ENABLED=true` to use `all-MiniLM-L6-v2` Sentence Transformers embeddings and cosine similarity in the existing matching endpoint. A deterministic parser recognizes English, French, Arabic and common Moroccan Darija phrasing for roles, internships, PFE, city aliases, paid-only and junior constraints. It is rule-based, so this is **partial multilingual coverage**, not a validated general language model. A city or opportunity choice in the form overrides inference. Hard constraints are reapplied after retrieval; exact canonical URLs are collapsed while distinct requisitions with the same title remain separate. The original matching endpoint exposes matching and missing required skills, semantic relevance and business-rule contribution. Scores are heuristic match scores, **not probabilities of getting hired**.
+
+The authenticated `/api/assistant/search` endpoint runs a bounded LangGraph workflow: validated intent → local SQL retrieval → conditional permitted-feed retrieval → BM25 ranking and source-backed explanations. Its `SearchFilters` model is persisted per user for 30 days, allowing follow-up city, internship and compensation filters without storing a prompt transcript or CV body. `DELETE /api/assistant/conversations/{id}` resets it. The React **Assistant** page displays actual source cards and any provider failure. LangChain's prompt and Pydantic structured output can extract a profession through a configured local Ollama model; `OLLAMA_ENABLED=false` is the default, and the deterministic parser remains authoritative for mandatory filters. The current graph has no vector-search, cross-encoder or free-form RAG answer stage. LangGraph traces show node names and counts; they are not evidence of an autonomous agent improving relevance. pgvector and cross-encoder reranking are not implemented.
 
 ## Local setup (PowerShell, Windows)
 
@@ -86,6 +93,7 @@ docker cp findurwayv3-postgres-1:/tmp/findurwayv3-before-migration.dump data/bac
 Get-Content backend/migrations/001_v3_additive.sql -Raw | docker compose --env-file .env exec -T postgres psql -U findurwayv3 -d findurwayv3
 Get-Content backend/migrations/002_opportunity_type.sql -Raw | docker compose --env-file .env exec -T postgres psql -U findurwayv3 -d findurwayv3
 Get-Content backend/migrations/003_job_freshness.sql -Raw | docker compose --env-file .env exec -T postgres psql -v ON_ERROR_STOP=1 -U findurwayv3 -d findurwayv3
+Get-Content backend/migrations/004_search_conversations.sql -Raw | docker compose --env-file .env exec -T postgres psql -v ON_ERROR_STOP=1 -U findurwayv3 -d findurwayv3
 ```
 
 The backup directory is ignored by Git. Restore only after reviewing the target V3 database; `pg_restore` of a dump is a recovery operation that can replace data. These migrations are additive and do not delete rows.
@@ -102,6 +110,8 @@ npm --prefix frontend run dev -- --host 127.0.0.1
 ```
 
 Open `http://localhost:5174`, `http://localhost:8001/docs`, and `http://localhost:8001/ready`. Alternatively, `docker compose --env-file .env up -d --build api` runs the API in Docker. The frontend Vite proxy targets port 8001.
+
+Sign in at `/login` to use `/assistant`; search filters are isolated to the account. For optional local profession extraction, install and start [Ollama](https://ollama.com/) separately, pull the model configured by `OLLAMA_MODEL`, set `OLLAMA_ENABLED=true`, and restart the API. No Ollama model was run in this verification. The `OLLAMA_BASE_URL` setting must point to a trusted local endpoint; do not send private CV content to an untrusted model server.
 
 ### Ingestion and orchestration
 
@@ -148,12 +158,12 @@ $env:PYTHONPATH = 'backend'
 
 Measured on the local V3 environment on 2026-12-02:
 
-- Backend suite: **58 passed** after the source, search and freshness additions. Spark transformation test: **1 passed** in the earlier Python environment with PySpark installed; it was not rerun because its transformation code did not change. Frontend production build: passed; Vite reported a bundle over 500 kB.
+- Backend suite: **64 passed** after the source, search, freshness and conversational additions. Spark transformation test: **1 passed** in the earlier Python environment with PySpark installed; it was not rerun because its transformation code did not change. Frontend production build: passed; Vite reported a bundle over 500 kB.
 - PostgreSQL/Kafka integration: the initial 20 demo events persisted and replayed without duplicates. One deliberately invalid event reached the dead letter topic and `rejected_jobs`. A later feed run added 128 real Arbeitnow rows and six more synthetic rows; source snapshots changed between runs.
 - Airflow DAG import and three `dags test` runs succeeded: direct mode, Kafka replay mode, and Kafka mode with the Arbeitnow feed. The V3 consumer processed the events; repeated identifiers did not add duplicate rows.
 - dbt built **7 models** over **1,058 real search-visible rows** and passed **20 tests** on isolated PostgreSQL. The market API returned 1,058 real, 26 synthetic excluded from metrics, 1,018 active on a recent source poll, 471 approximate Morocco and `dbt_mart_skill_demand` as its skill metric source.
 - A Darija PFE prompt returned **seven real Casablanca PFE listings** from stored employer data without an external provider call. `/api/jobs/sources` returned 13 entries, including LinkedIn and Indeed as link-only entries. A local browse request for Casablanca PFE returned eight source records; the browse endpoint searches descriptions as well as titles.
-- The earlier Docker API and Vite proxy smoke checks covered the original V3 baseline. The updated backend was exercised through FastAPI's ASGI transport; the current Docker image has not yet been rebuilt for this increment.
+- The rebuilt Docker API returned `/ready`, `/api/jobs/sources` and a Casablanca PFE search successfully. A sanitized temporary account exercised `/api/assistant/search` through Docker against V3 PostgreSQL: a Darija PFE request returned seven real listings; a second turn retained PFE while adding Casablanca; reset returned HTTP 204. The temporary account was removed after the check. The browser preview host was unavailable, so the new React assistant page has build verification but no visual screenshot.
 - Spark processed **100,000 synthetic rows in 14.79 seconds** on local `local[2]` with Java 21. The result had 50,000 rows per category and two distinct skills per category. This is a local benchmark, not a distributed throughput claim.
 - `EXPLAIN (ANALYZE, BUFFERS)` for the indexed `(source, category)` lookup returned two rows with **0.111 ms execution time** on this tiny dataset. This result cannot predict large-table latency.
 
@@ -163,17 +173,21 @@ GitHub Actions runs backend tests, the frontend build and a separate Spark test.
 
 ## Limits and safety
 
+See the [security notes](docs/security/README.md) for the current-tree secret scan and inherited-history rotation guidance.
+
 - External Adzuna and France Travail credentials were unavailable, so live authentication, pagination and rate-limit behavior have unit coverage but no successful live integration test.
 - The free Arbeitnow feed covers primarily European jobs, does not guarantee a match in a requested city, and can change or revoke access. Expiry reconciliation currently covers complete employer-board polls in direct mode; 40 historical rows still have unknown status. LinkedIn and Indeed remain external search links. Moroccan boards such as ReKrute, Emploi.ma and ANAPEC are not ingested because authorized API/feed access has not yet been verified.
 - Local Kafka is a one-broker PLAINTEXT demonstration. Add authentication, replication, retention policy, lag export, deployment supervision and capacity testing before production traffic. The consumer exits on an operational error and relies on restart/replay; it has no bounded retry queue for transient database failures.
 - Airflow standalone uses SQLite metadata for local demonstration. Use a supported multi-service Airflow deployment and external metadata database for shared environments.
-- The React dashboard was previously visually checked on the Insights page. The new source-status badges passed a production build, but fresh screenshots, a full cross-browser flow and a large-data UX load test have not been completed.
+- The React dashboard was previously visually checked on the Insights page. The assistant page and source-status badges passed a production build, but fresh screenshots, a full cross-browser flow and a large-data UX load test have not been completed.
 - Federated search uses bounded provider calls and a per-process five-minute cache; it has no distributed cache, provider-specific circuit breaker or persisted checkpoint. Exact-URL deduplication is conservative, and full cross-source canonical identity with durable source references remains future work.
-- No LangChain/LangGraph runtime, persistent conversation memory, pgvector index, multilingual embedding evaluation, cross-encoder, larger relevance benchmark, live Spark batch or real alert delivery is claimed in this increment. The prior five-query NLP result still shows no measured advantage for embeddings.
+- The LangGraph workflow is currently a small deterministic graph with an optional, **unverified** Ollama extraction branch. Conversation memory stores filters only. There is no pgvector index, multilingual embedding evaluation, cross-encoder, larger relevance benchmark, live Spark batch or real alert delivery. The prior five-query NLP result still shows no measured advantage for embeddings.
 - The historical V2 Git history contains credentials committed in an old Compose file. Current V3 files remove them, but preserving history retains old commits. The credential owner should rotate those keys. Do not copy V2 secrets into V3.
 - There is no production deployment evidence or service-level reliability measurement. Demo rows and observed metrics are labeled; the salary mart excludes demo data.
 
 ## Engineering decisions in plain language
+
+The [interview guide](docs/interview-guide/README.md) explains the implemented architecture, the measured evidence, and advanced concepts still on the roadmap.
 
 - **Kafka with Airflow:** Airflow decides *when* to collect; Kafka buffers normalized events so storage can process them independently.
 - **Partitions, offsets, groups:** a partition is an ordered slice of a topic; an offset is a record position; a consumer group shares partitions among its members. `job_id` keeps events for one job on one partition.
@@ -187,6 +201,8 @@ GitHub Actions runs backend tests, the frontend build and a separate Spark test.
 
 ## CV-ready achievements (verified local scope)
 
-- Built a validated Airflow-to-Kafka ingestion path with manual offset commits, dead letter handling and idempotent PostgreSQL persistence; verified 20-event replay without duplicate rows.
-- Implemented explicit-schema PySpark transformations over 100,000 synthetic records and seven dbt analytics models with 19 passing data tests.
-- Added explainable BM25, role-aware and optional embedding-based job ranking, then measured all variants against a labeled dataset without overstating the result.
+- Integrated four public employer ATS boards and four Morocco-scoped SmartRecruiters boards, raising observed real source records from 128 to 1,058 with source attribution and freshness controls.
+- Built validated Airflow-to-Kafka ingestion with dead letter handling and idempotent PostgreSQL persistence; verified replay of 20 events without duplicate rows.
+- Implemented explicit-schema PySpark transformations over 100,000 synthetic rows and seven dbt analytics models with 20 passing data tests.
+- Added an authenticated LangGraph job-search workflow with user-isolated conversational filters, conditional permitted-feed retrieval and deterministic provider-failure fallback.
+- Compared role-aware, BM25, semantic and hybrid ranking on a labeled set, reporting equal quality and higher embedding latency rather than claiming an unmeasured improvement.

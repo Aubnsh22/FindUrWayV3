@@ -11,6 +11,7 @@ import SkillTestPage from './pages/SkillTestPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import SignupPage from './pages/SignupPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
+import AssistantPage from './pages/AssistantPage.jsx'
 import BackgroundDecorations from './components/ui/BackgroundDecorations.jsx'
 
 export default function App() {
@@ -31,6 +32,7 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/assistant" element={<AssistantPage />} />
             </Routes>
           </main>
           <Toaster
