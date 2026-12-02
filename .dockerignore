@@ -1,0 +1,16 @@
+.git
+.env
+.venv
+**/.env
+**/__pycache__
+**/*.db
+frontend/node_modules
+frontend/dist
+data/backups
+data/generated
+dbt/target
+dbt/logs
+dbt/profiles.yml
+airflow
+evaluation
+spark

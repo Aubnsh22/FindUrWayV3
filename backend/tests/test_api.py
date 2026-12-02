@@ -1,4 +1,6 @@
 import pytest
+import io
+from docx import Document
 from httpx import AsyncClient, ASGITransport
 from app.main import app
 
@@ -56,6 +58,21 @@ async def test_prompt_specific_internship_city(client):
     assert data["jobs"]
     assert all("internship" in job["title"].lower() and "tangier" in job["location"].lower() for job in data["jobs"])
     assert data["search_links"][0]["source"] == "LinkedIn"
+
+
+@pytest.mark.asyncio
+async def test_docx_cv_with_search_preferences(client):
+    document = Document()
+    document.add_paragraph("I know Python, SQL, Spark and Airflow. I seek a data engineering internship.")
+    content = io.BytesIO()
+    document.save(content)
+    response = await client.post("/api/analyze/cv", files={
+        "file": ("profile.docx", content.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    }, data={"preferred_city": "Tangier", "opportunity_type": "internship"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["search_context"]["cities"] == ["Tangier"]
+    assert all("tangier" in job["location"].lower() for job in result["jobs"])
 
 
 @pytest.mark.asyncio

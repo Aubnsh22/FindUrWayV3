@@ -45,12 +45,15 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        INSTALL_NLP: ${NLP_ENABLED:-false}
     environment:
       DATABASE_URL: postgresql+psycopg2://findurwayv3:${POSTGRES_PASSWORD}@postgres:5432/findurwayv3
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       MODEL_NAME: all-MiniLM-L6-v2
       FRONTEND_URL: http://localhost:5174
       DEMO_MODE: ${DEMO_MODE:-false}
+      ARBEITNOW_ENABLED: ${ARBEITNOW_ENABLED:-false}
       NLP_ENABLED: ${NLP_ENABLED:-false}
     ports: ["8001:8000"]
     depends_on:

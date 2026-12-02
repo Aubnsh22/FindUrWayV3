@@ -30,3 +30,9 @@
 2. Make health, authentication, provider errors, ingestion, and dashboard data truthful and testable.
 3. Add validated, idempotent event processing and the analytics/NLP extensions.
 4. Verify each component, then document precisely which infrastructure integrations were and were not exercised.
+
+## Verification update (2026-12-02)
+
+Docker Desktop became available after the baseline audit. The isolated V3 PostgreSQL, Kafka, Airflow and API containers were then exercised. The inherited 27 tests expanded to 41 passing backend tests. The V3 Airflow DAG imported and ran in direct and Kafka modes. Kafka replay and dead letter behavior were checked against V3 PostgreSQL. The public Arbeitnow feed was collected through Kafka; Adzuna and France Travail live credentials were unavailable. At the final database check, 154 rows were stored, 26 marked synthetic, across 57 locations. Seven dbt models built and 19 data tests passed. A separate 100,000-row synthetic Spark batch and its transformation test passed. The frontend build and its Vite API proxy passed; the Insights page was visually inspected earlier in the session.
+
+The V2 repository head remained unchanged. The remaining limitations are live provider authentication, LinkedIn partner access, automatic listing expiry, production Kafka/Airflow security and availability, a larger ranking evaluation set, and complete cross-browser user-flow testing. The historical credentials in preserved V2 commits still require rotation by their owner.

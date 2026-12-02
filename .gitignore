@@ -2,6 +2,7 @@ backend/venv/
 .venv/
 *.db
 data/generated/
+data/backups/
 airflow/airflow_db/
 dbt/target/
 dbt/logs/

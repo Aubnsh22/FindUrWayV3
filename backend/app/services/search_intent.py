@@ -63,9 +63,14 @@ def parse_search_intent(text: str, preferred_city: str = "", opportunity_type: s
     explicit_role = next((role for phrase, role in ROLE_PHRASES if phrase in target), "")
     if not explicit_role:
         explicit_role = next((role for phrase, role in ROLE_PHRASES if phrase in lower), "")
-    query = explicit_role or fallback_role or "software engineer"
+    generic_role = ""
+    if request_segment and not explicit_role:
+        candidate = re.split(r"\b(?:internship|intern|stage|job|role|position|in|at|for)\b", target, maxsplit=1)[0]
+        candidate = re.sub(r"\b(?:a|an|the|to|work|as|full[- ]time|part[- ]time)\b", " ", candidate)
+        generic_role = " ".join(re.findall(r"[\w+#.]+", candidate)[:3])
+    query = explicit_role or generic_role or fallback_role or "software engineer"
     return SearchIntent(query=query, cities=cities, opportunity_type=opportunity_type,
-                        remote_only=bool(re.search(r"\bremote(?:ly)?\b|\bteletravail\b|\btélétravail\b", lower)))
+                        remote_only=bool(re.search(r"\bremote(?:ly)?\b|\bteletravail\b|\btélétravail\b", target)))
 
 
 def matches_constraints(job: dict, intent: SearchIntent) -> bool:

@@ -16,6 +16,9 @@ def test_prompt_constraints_and_link():
     requested = parse_search_intent("I worked as a data engineer in Casablanca. I am looking for a data scientist internship in Tangier.")
     assert requested.query == "data scientist"
     assert requested.cities == ("tangier",)
+    other_field = parse_search_intent("I am a student seeking a marketing internship in Berlin.")
+    assert other_field.query == "marketing"
+    assert other_field.opportunity_type == "internship"
 
 
 @pytest.mark.asyncio

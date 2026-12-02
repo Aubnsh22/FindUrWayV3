@@ -613,7 +613,7 @@ export default function HomePage() {
                 value={profileText}
                 onChange={(e) => setProfileText(e.target.value)}
                 onFocus={handleProfileFocus}
-                placeholder="Input your tech stack, production experience, and preferred locations..."
+                placeholder="Describe your skills and goal, e.g. a data engineering internship in Tangier..."
                 className="w-full min-h-[180px] p-5 bg-transparent border-0 text-sm leading-relaxed text-text-light placeholder:text-text-dim focus:outline-none resize-none font-mono text-[12px]" 
                 maxLength={5000} 
               />
