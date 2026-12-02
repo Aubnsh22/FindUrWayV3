@@ -5,6 +5,7 @@ import pandas as pd
 import pandera.pandas as pa
 from pandera import Check, Column
 from pydantic import BaseModel, Field, field_validator, model_validator
+from app.services.skill_service import extract_skills
 
 
 class JobEvent(BaseModel):
@@ -71,6 +72,9 @@ def normalize_job(raw: dict[str, Any], source: str) -> tuple[JobEvent, bool]:
     if isinstance(skills, str):
         skills = [item.strip() for item in skills.split(",")]
         repaired = True
+    if not skills:
+        analysis = extract_skills(f"{title} {raw.get('description') or ''}")
+        skills = analysis.technical_skills + analysis.frameworks + analysis.tools
     event = JobEvent(
         job_id=f"{source}:{source_id}", source=source, source_job_id=source_id,
         title=title, company=raw.get("company") or "Unknown",

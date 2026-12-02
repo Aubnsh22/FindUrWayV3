@@ -70,6 +70,9 @@ async def test_jobs_trending(client):
 
 @pytest.mark.asyncio
 async def test_saved_jobs_crud(client):
+    signup = await client.post("/api/auth/signup", json={"email": "save@example.com", "username": "save_user", "password": "strong-pass-123"})
+    assert signup.status_code == 200
+    client.headers["Authorization"] = f"Bearer {signup.json()['access_token']}"
     job = {
         "job_id": "test_save_001",
         "title": "Test Job",
@@ -91,7 +94,15 @@ async def test_saved_jobs_crud(client):
 
 @pytest.mark.asyncio
 async def test_saved_jobs_count(client):
+    signup = await client.post("/api/auth/signup", json={"email": "count@example.com", "username": "count_user", "password": "strong-pass-123"})
+    client.headers["Authorization"] = f"Bearer {signup.json()['access_token']}"
     resp = await client.get("/api/saved-jobs/count")
     assert resp.status_code == 200
     data = resp.json()
     assert "count" in data
+
+
+@pytest.mark.asyncio
+async def test_anonymous_saved_jobs_are_rejected(client):
+    resp = await client.get("/api/saved-jobs/")
+    assert resp.status_code == 401

@@ -37,7 +37,7 @@ export default function InsightsPage() {
       <div className="container-app">
         <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
           <h1 className="text-3xl md:text-4xl font-bold mb-2 text-text-white">Market <span className="italic font-serif text-cyber-cyan">Intelligence</span></h1>
-          <p className="text-text-mid text-sm">{data.total_jobs} stored listings · {data.data_origin === 'demo' ? 'Synthetic demonstration data' : data.data_origin === 'mixed' ? 'Includes synthetic demonstration data' : 'Observed data'}</p>
+          <p className="text-text-mid text-sm">{data.total_jobs} stored listings · {data.data_origin === 'demo' ? 'Synthetic demonstration data' : data.data_origin === 'mixed' ? 'Includes synthetic demonstration data' : 'Observed data'} · Skill metrics: {data.metrics_origin}</p>
         </motion.div>
 
         <div className="grid lg:grid-cols-3 gap-6">

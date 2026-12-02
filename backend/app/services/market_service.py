@@ -1,6 +1,7 @@
 """Market metrics derived from stored listings, never invented counts."""
 from collections import Counter
-from sqlalchemy import func
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.models.db_models import JobListing, IngestionRun, RejectedJob
 from app.models.schemas import MarketInsight, SectorTrend, HiringHotspot, TrendingSkill, JobCategory
@@ -16,6 +17,15 @@ def get_market_metrics(db: Session) -> tuple[MarketInsight, list[TrendingSkill],
     for job in listings:
         found = job.skills or extract_skills(f"{job.title} {job.description}").technical_skills
         skills.update(set(s.lower() for s in found))
+    metrics_origin = "job_listings"
+    if db.get_bind().dialect.name == "postgresql":
+        try:
+            mart_rows = db.execute(text("SELECT skill_name, job_count FROM analytics_v3.mart_skill_demand")).all()
+            if mart_rows or not listings:
+                skills = Counter({name: count for name, count in mart_rows})
+                metrics_origin = "dbt_mart_skill_demand"
+        except SQLAlchemyError:
+            db.rollback()
     origin = "demo" if listings and all(job.is_demo for job in listings) else "mixed" if any(job.is_demo for job in listings) else "stored"
     summary = f"{len(listings)} stored job listings. Sources: {dict(sources)}."
     if origin in ("demo", "mixed"):
@@ -32,7 +42,7 @@ def get_market_metrics(db: Session) -> tuple[MarketInsight, list[TrendingSkill],
             most_demanded_skills=[name for name, _ in skills.most_common(10)],
             hiring_hotspots=[HiringHotspot(city=name, job_count=count) for name, count in locations.most_common(5)],
             market_summary=summary, total_jobs=len(listings), data_origin=origin,
-            jobs_by_source=dict(sources), pipeline_status=pipeline,
+            jobs_by_source=dict(sources), pipeline_status=pipeline, metrics_origin=metrics_origin,
         ),
         [TrendingSkill(name=name, count=count, growth=0.0, category="Observed") for name, count in skills.most_common(20)],
         [JobCategory(name=name, count=count, tag=name.lower().replace(" ", "-")) for name, count in categories.most_common()],

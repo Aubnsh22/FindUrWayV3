@@ -5,6 +5,8 @@ data/generated/
 airflow/airflow_db/
 dbt/target/
 dbt/logs/
+dbt/profiles.yml
+dbt/.user.yml
 frontend/node_modules/
 frontend/dist/
 **/.env

@@ -17,7 +17,7 @@ settings = get_settings()
 class SignupRequest(BaseModel):
     email: str = Field(..., max_length=255)
     username: str = Field(..., min_length=2, max_length=100)
-    password: str = Field(..., min_length=6, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
 
 
 class LoginRequest(BaseModel):

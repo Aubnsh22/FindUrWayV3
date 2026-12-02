@@ -19,7 +19,7 @@ export default function SignupPage() {
     e.preventDefault()
     if (!email || !username || !password) return toast.error('Fill in all fields')
     if (password !== confirmPw) return toast.error('Passwords do not match')
-    if (password.length < 6) return toast.error('Password must be at least 6 characters')
+    if (password.length < 8) return toast.error('Password must be at least 8 characters')
     setSubmitting(true)
     try {
       await signup(email, username, password)

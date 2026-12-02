@@ -21,4 +21,9 @@ def persist_event(db: Session, event: JobEvent) -> bool:
         statement = sqlite_insert(JobListing).values(**values).on_conflict_do_nothing(index_elements=["job_id"])
     else:
         raise RuntimeError(f"Unsupported database dialect: {dialect}")
-    return bool(db.execute(statement).rowcount)
+    inserted = bool(db.execute(statement).rowcount)
+    if not inserted and event.skills:
+        existing = db.query(JobListing).filter(JobListing.job_id == event.job_id).first()
+        if existing is not None and not existing.skills:
+            existing.skills = event.skills
+    return inserted

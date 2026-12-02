@@ -113,7 +113,7 @@ def _find_matched_skills(user_skills: List[str], job_description: str) -> List[s
             if re.search(r'\bExpress\b', job_description) or 'express.js' in job_lower or 'expressjs' in job_lower:
                 matched.append(skill)
         else:
-            if s in job_lower:
+            if re.search(r'(?<![\w])' + re.escape(s) + r'(?![\w])', job_lower):
                 matched.append(skill)
     return list(dict.fromkeys(matched))
 
@@ -484,6 +484,7 @@ def match_profile_to_jobs(
             missing_skills=missing[:8],
             explanation=explanation,
             created=job.get("created"),
+            is_demo=bool(job.get("is_demo", False)),
         ))
 
     results.sort(key=lambda x: x.match_percentage, reverse=True)
@@ -628,6 +629,7 @@ def _keyword_match_fallback(
             missing_skills=missing[:8],
             explanation=explanation,
             created=job.get("created"),
+            is_demo=bool(job.get("is_demo", False)),
         ))
 
     results.sort(key=lambda x: x.match_percentage, reverse=True)

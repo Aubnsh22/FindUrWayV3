@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     # NLP Model
     MODEL_NAME: str = "all-MiniLM-L6-v2"
+    NLP_ENABLED: bool = False
 
     # CORS
     FRONTEND_URL: str = "http://localhost:5173"
@@ -44,7 +45,7 @@ class Settings(BaseSettings):
     INGESTION_TRANSPORT: str = "direct"
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:19092"
     KAFKA_TOPIC: str = "findurwayv3.jobs.normalized.v1"
-    KAFKA_DLQ_TOPIC: str = "findurwayv3.jobs.dead_letter.v1"
+    KAFKA_DLQ_TOPIC: str = "findurwayv3.jobs.deadletter.v1"
 
 
 @lru_cache()

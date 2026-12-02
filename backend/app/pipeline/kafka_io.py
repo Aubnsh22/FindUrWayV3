@@ -31,7 +31,7 @@ class JobProducer:
             raise KafkaException(f"Kafka delivery failed: {remaining} pending, {len(self.errors)} errors")
 
 
-def consume_forever():
+def consume_forever(max_messages: int | None = None):
     settings = get_settings()
     init_db()
     consumer = Consumer({
@@ -42,6 +42,7 @@ def consume_forever():
     })
     dead_letter = JobProducer(settings.KAFKA_BOOTSTRAP_SERVERS, settings.KAFKA_DLQ_TOPIC)
     consumer.subscribe([settings.KAFKA_TOPIC])
+    processed_count = 0
     try:
         while True:
             message = consumer.poll(1.0)
@@ -63,12 +64,18 @@ def consume_forever():
                     db.add(RejectedJob(source="kafka", raw_payload={"payload": payload}, reason=str(exc)[:500]))
                 consumer.commit(message=message, asynchronous=False)
                 logger.warning("kafka_dead_letter partition=%s offset=%s", message.partition(), message.offset())
+                processed_count += 1
+                if max_messages is not None and processed_count >= max_messages:
+                    break
                 continue
             try:
                 with SessionLocal.begin() as db:
                     inserted = persist_event(db, event)
                 consumer.commit(message=message, asynchronous=False)
                 logger.info("kafka_processed job_id=%s inserted=%s partition=%s offset=%s", event.job_id, inserted, message.partition(), message.offset())
+                processed_count += 1
+                if max_messages is not None and processed_count >= max_messages:
+                    break
             except Exception:
                 logger.exception("kafka_processing_failed partition=%s offset=%s", message.partition(), message.offset())
                 # The offset is not committed; the same event is retried after recovery.
@@ -78,4 +85,9 @@ def consume_forever():
 
 
 if __name__ == "__main__":
-    consume_forever()
+    import argparse
+    logging.basicConfig(level=logging.INFO)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--max-messages", type=int, default=None)
+    args = parser.parse_args()
+    consume_forever(args.max_messages)

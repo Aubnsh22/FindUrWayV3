@@ -58,6 +58,7 @@ async def analyze_profile(
                 "salary_max": j.salary_max,
                 "category": j.category,
                 "url": j.url,
+                "is_demo": j.is_demo,
             })
         logger.info(f"Retrieved {len(raw_db_jobs)} jobs from database warehouse")
 

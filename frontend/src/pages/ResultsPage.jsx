@@ -80,6 +80,7 @@ function JobCard({ job, index, onSave, savedIds }) {
         </div>
 
         <div className="flex-1 min-w-0">
+          {job.is_demo && <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded">Synthetic demo listing</span>}
           <div className="flex items-start justify-between gap-3 mb-1">
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <span className="sm:hidden text-xs font-bold font-mono text-[#111111] bg-[#111111]/[0.06] px-2 py-0.5 rounded-md">{pct.toFixed(0)}%</span>

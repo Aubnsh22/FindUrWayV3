@@ -39,18 +39,19 @@ services:
     command: >
       "sleep 15;
       /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic findurwayv3.jobs.normalized.v1 --partitions 3 --replication-factor 1;
-      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic findurwayv3.jobs.dead_letter.v1 --partitions 1 --replication-factor 1"
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic findurwayv3.jobs.deadletter.v1 --partitions 1 --replication-factor 1"
 
   api:
     build:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      DATABASE_URL: postgresql://findurwayv3:${POSTGRES_PASSWORD}@postgres:5432/findurwayv3
+      DATABASE_URL: postgresql+psycopg2://findurwayv3:${POSTGRES_PASSWORD}@postgres:5432/findurwayv3
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       MODEL_NAME: all-MiniLM-L6-v2
       FRONTEND_URL: http://localhost:5174
       DEMO_MODE: ${DEMO_MODE:-false}
+      NLP_ENABLED: ${NLP_ENABLED:-false}
     ports: ["8001:8000"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -61,7 +62,7 @@ services:
       dockerfile: backend/Dockerfile
     command: ["python", "-m", "app.pipeline.kafka_io"]
     environment:
-      DATABASE_URL: postgresql://findurwayv3:${POSTGRES_PASSWORD}@postgres:5432/findurwayv3
+      DATABASE_URL: postgresql+psycopg2://findurwayv3:${POSTGRES_PASSWORD}@postgres:5432/findurwayv3
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres: {condition: service_healthy}

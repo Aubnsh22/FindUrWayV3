@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 
@@ -67,6 +67,7 @@ class JobResult(BaseModel):
     missing_skills: List[str] = []
     explanation: Optional[MatchExplanation] = None
     created: Optional[str] = None
+    is_demo: bool = False
 
 
 class SkillAnalysis(BaseModel):
@@ -104,6 +105,7 @@ class AnalysisResponse(BaseModel):
 
 
 class SavedJobResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     job_id: str
     title: str
@@ -118,8 +120,6 @@ class SavedJobResponse(BaseModel):
     matched_skills: List[str]
     missing_skills: List[str]
     created_at: Optional[datetime] = None
-    class Config:
-        from_attributes = True
 
 
 class TrendingSkill(BaseModel):
@@ -158,3 +158,4 @@ class MarketInsight(BaseModel):
     data_origin: str = "stored"
     jobs_by_source: dict[str, int] = {}
     pipeline_status: dict = {}
+    metrics_origin: str = "job_listings"

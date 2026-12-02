@@ -1,0 +1,19 @@
+{
+  "jobs": [
+    {"job_id": "j1", "title": "Data Engineer", "company": "Example", "location": "Remote", "category": "Data Engineering", "description": "Build batch and streaming data pipelines with Python, SQL, Spark, Kafka, Airflow and PostgreSQL."},
+    {"job_id": "j2", "title": "Spark Platform Engineer", "company": "Example", "location": "Remote", "category": "Data Engineering", "description": "Operate Apache Spark data pipelines using Python, SQL, Docker and Kafka."},
+    {"job_id": "j3", "title": "Data Analyst", "company": "Example", "location": "Remote", "category": "Data Analytics", "description": "Create Power BI and Tableau dashboards, Excel reports and SQL analysis."},
+    {"job_id": "j4", "title": "Frontend React Developer", "company": "Example", "location": "Remote", "category": "Software Engineering", "description": "Build responsive interfaces in React, TypeScript, JavaScript and CSS."},
+    {"job_id": "j5", "title": "Full Stack JavaScript Engineer", "company": "Example", "location": "Remote", "category": "Software Engineering", "description": "Develop React and Node.js web applications with TypeScript and CSS."},
+    {"job_id": "j6", "title": "NLP Engineer", "company": "Example", "location": "Remote", "category": "AI / Machine Learning", "description": "Train transformer models for NLP with Python, PyTorch and Hugging Face."},
+    {"job_id": "j7", "title": "Machine Learning Scientist", "company": "Example", "location": "Remote", "category": "AI / Machine Learning", "description": "Research language models, deep learning and NLP with Python and PyTorch."},
+    {"job_id": "j8", "title": "Java Backend Developer", "company": "Example", "location": "Remote", "category": "Software Engineering", "description": "Build Java and Spring services with PostgreSQL and Kubernetes."}
+  ],
+  "queries": [
+    {"text": "I build data pipelines with Python SQL Apache Spark Kafka Airflow and PostgreSQL as a data engineer.", "relevant": ["j1", "j2"]},
+    {"text": "I am a frontend developer using React JavaScript TypeScript and CSS to build web interfaces.", "relevant": ["j4", "j5"]},
+    {"text": "I work on natural language processing NLP with Python PyTorch transformers and deep learning.", "relevant": ["j6", "j7"]},
+    {"text": "I use SQL Power BI Tableau and Excel to build business dashboards as a data analyst.", "relevant": ["j3"]},
+    {"text": "I build Java Spring backend services on PostgreSQL and Kubernetes.", "relevant": ["j8"]}
+  ]
+}

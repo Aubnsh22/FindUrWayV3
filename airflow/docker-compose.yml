@@ -1,16 +1,24 @@
 name: findurwayv3-airflow
 services:
+  airflow-init:
+    image: apache/airflow:2.10.5
+    user: "0:0"
+    command: ["bash", "-c", "mkdir -p /opt/airflow/state && chown -R 50000:0 /opt/airflow/state"]
+    volumes:
+      - v3_airflow_state:/opt/airflow/state
   airflow:
     image: apache/airflow:2.10.5
+    depends_on:
+      airflow-init: {condition: service_completed_successfully}
     environment:
       AIRFLOW__CORE__EXECUTOR: SequentialExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/state/airflow.db
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
       PYTHONPATH: /opt/airflow/backend
-      DATABASE_URL: ${AIRFLOW_APP_DATABASE_URL:?Set a V3-only PostgreSQL URL reachable from Docker}
+      DATABASE_URL: postgresql+psycopg2://findurwayv3:${POSTGRES_PASSWORD:?Set a V3-only password}@postgres:5432/findurwayv3
       INGESTION_TRANSPORT: ${INGESTION_TRANSPORT:-direct}
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:19092}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       DEMO_MODE: ${DEMO_MODE:-false}
       ADZUNA_APP_ID: ${ADZUNA_APP_ID:-}
       ADZUNA_APP_KEY: ${ADZUNA_APP_KEY:-}
@@ -21,9 +29,14 @@ services:
       - ../backend:/opt/airflow/backend:ro
       - v3_airflow_state:/opt/airflow/state
     ports: ["18080:8080"]
-    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [default, v3_application]
     command: >
       bash -c "pip install --no-cache-dir pydantic-settings httpx pandera pandas confluent-kafka psycopg2-binary && airflow standalone"
 
 volumes:
   v3_airflow_state:
+
+networks:
+  v3_application:
+    external: true
+    name: findurwayv3_default
