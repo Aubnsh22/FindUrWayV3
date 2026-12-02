@@ -127,6 +127,7 @@ docker compose -f airflow/docker-compose.yml --env-file .env exec airflow airflo
 ```
 
 Airflow joins the V3 application network, so start the main Compose stack first. The DAG runs daily, has two task retries, and is safe to rerun because listing persistence is idempotent. `airflow dags test` is a local, manually dated demonstration. Airflow metadata lives in a separate V3 volume. The standalone service is intended for local use.
+The daily schedule executes only while the Airflow container and Docker engine are running. The Airflow service uses `restart: unless-stopped` so Docker restarts it after a Docker engine restart; start Docker itself after a machine reboot. Check the scheduler with `docker compose -f airflow/docker-compose.yml --env-file .env exec airflow airflow jobs check --job-type SchedulerJob`.
 
 ### dbt and Spark
 
