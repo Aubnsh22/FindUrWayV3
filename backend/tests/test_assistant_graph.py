@@ -18,6 +18,9 @@ def test_refinement_preserves_and_overrides_hard_constraints():
     assert third.exclude_unpaid and third.cities == second.cities
     assert merge_turn("Any city, on-site is fine", third).cities == []
     assert SearchFilters.model_validate(third.model_dump()).as_intent().opportunity_type == "internship"
+    switched = merge_turn("Find actuarial internships in Rabat", second)
+    assert switched.query == "actuarial" and switched.cities == ["rabat"]
+    assert merge_turn("Find only Casablanca", switched).query == "actuarial"
 
 
 def test_optional_model_cannot_replace_explicit_constraints():
@@ -135,3 +138,20 @@ async def test_ai_title_alias_retrieves_role_without_broadening_to_frontend(setu
         setup_db, message="Find AI internships in Casablanca", allow_external=False,
     )
     assert [job["job_id"] for job in result["jobs"]] == ["fixture:ai"]
+
+
+@pytest.mark.asyncio
+async def test_generic_internship_search_keeps_professions_diverse(setup_db):
+    for suffix, title in [("design", "Design Internship"), ("data", "Data Engineering Internship")]:
+        setup_db.add(JobListing(
+            job_id=f"fixture:{suffix}", title=title, company="Example",
+            location="Casablanca, Morocco", description="Student placement",
+            source="fixture", url=f"https://example.org/{suffix}",
+            opportunity_type="internship", listing_status="active", is_demo=False,
+        ))
+    setup_db.commit()
+    result = await run_search_graph(
+        setup_db, message="Find internships in Casablanca", allow_external=False,
+    )
+    assert result["filters"]["query"] == ""
+    assert {job["job_id"] for job in result["jobs"]} == {"fixture:design", "fixture:data"}

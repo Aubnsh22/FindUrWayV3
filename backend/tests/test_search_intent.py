@@ -57,6 +57,20 @@ def test_generic_darija_pfe_search_keeps_role_open():
     assert intent.pfe_only and intent.opportunity_type == "internship"
 
 
+@pytest.mark.parametrize("prompt", [
+    "Find internships in Morocco",
+    "Find jobs in Morocco",
+    "Bghit stage f Casa",
+    "Je cherche un stage PFE a Rabat",
+])
+def test_generic_search_does_not_invent_software_role(prompt):
+    assert parse_search_intent(prompt).query == ""
+
+
+def test_unlisted_profession_is_retained():
+    assert parse_search_intent("Find actuarial internships in Casablanca").query == "actuarial"
+
+
 @pytest.mark.asyncio
 async def test_arbeitnow_filters_and_preserves_source(monkeypatch):
     rows = [

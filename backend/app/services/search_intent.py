@@ -55,7 +55,7 @@ ROLE_PHRASES = (
     ("full stack", "full stack developer"), ("devops", "devops engineer"),
     ("business intelligence", "business intelligence analyst"),
 )
-REQUEST_CUES = re.compile(r"looking for|seeking|searching for|find me|interested in|\bwant\b|\bcherche\b|\brecherche\b|\bveux\b|\bbghit\b|\b3tini\b|\bkanqelleb\b|ابحث|أبحث|بغيت|اريد|أريد", re.I)
+REQUEST_CUES = re.compile(r"looking for|seeking|searching for|\bfind(?: me)?\b|\bshow me\b|interested in|\bwant\b|\bcherche\b|\brecherche\b|\bveux\b|\bbghit\b|\b3tini\b|\bkanqelleb\b|ابحث|أبحث|بغيت|اريد|أريد", re.I)
 INTERNSHIP = re.compile(r"\b(intern(ship)?s?|trainee|praktik\w*|stage|stagiaire|pfe|pfa|werkstudent)\b|تدريب|ستاج", re.I)
 
 
@@ -104,12 +104,14 @@ def parse_search_intent(text: str, preferred_city: str = "", opportunity_type: s
         explicit_role = next((role for phrase, role in ROLE_PHRASES if _contains(normalized, phrase)), "")
     generic_role = ""
     if cues and not explicit_role:
-        candidate = re.split(r"\b(?:internship|intern|stage|job|role|position|in|at|for|en|f|fi)\b", target, maxsplit=1)[0]
-        candidate = re.sub(r"\b(?:a|an|the|to|work|as|full[- ]time|part[- ]time)\b", " ", candidate)
+        candidate = re.split(r"\b(?:internships?|interns?|stages?|jobs?|roles?|positions?|offres?|in|at|for|en|f|fi)\b", target, maxsplit=1)[0]
+        candidate = re.sub(r"\b(?:a|an|the|to|work|as|un|une|des|les|du|de|le|la|chi|full[- ]time|part[- ]time)\b", " ", candidate)
         generic_role = " ".join(re.findall(r"[\w+#.]+", candidate)[:3])
+        if generic_role.split(" ", 1)[0] in {"only", "any", "all", "some", "similar", "more", "new", "paid", "unpaid", "remote"}:
+            generic_role = ""
     if pfe_only and generic_role.startswith(("les offres", "offres", "opportunities", "jobs", "les stages")):
         generic_role = ""
-    query = "" if pfe_only and not explicit_role and not generic_role else (explicit_role or generic_role or fallback_role or "software engineer")
+    query = "" if pfe_only and not explicit_role and not generic_role else (explicit_role or generic_role or fallback_role)
     paid_only = bool(re.search(r"\bpaid\b|\bremunere\b|\bmokhallas\b|مؤدى عنه|مدفوع", target)) and not bool(re.search(r"\bunpaid\b|\bnon remunere\b", target))
     exclude_unpaid = bool(re.search(r"exclud(?:e|ing) unpaid|not unpaid|pas de stage non remunere|ma ykounch.*(?:bla khlass|non remunere)", target))
     return SearchIntent(

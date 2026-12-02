@@ -7,7 +7,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
-from app.services.search_intent import ROLE_PHRASES, SearchIntent, fold, parse_search_intent
+from app.services.search_intent import REQUEST_CUES, ROLE_PHRASES, SearchIntent, fold, parse_search_intent
 
 
 class SearchFilters(BaseModel):
@@ -78,7 +78,8 @@ def merge_turn(message: str, previous: SearchFilters | None = None, llm_role: LL
     lower = fold(message)
     explicit_role = any(re.search(r"(?<!\w)" + re.escape(fold(phrase)) + r"(?!\w)", lower) for phrase, _ in ROLE_PHRASES)
     role = parsed.query
-    if not explicit_role and previous:
+    new_unlisted_role = bool(previous and REQUEST_CUES.search(lower) and parsed.query and parsed.query != previous.query)
+    if not explicit_role and previous and not new_unlisted_role:
         role = previous.query
     elif not explicit_role and llm_role and llm_role.profession and not previous:
         # A model may normalize a role, but it must not introduce a profession

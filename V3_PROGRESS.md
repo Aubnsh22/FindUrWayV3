@@ -15,7 +15,7 @@ Updated: 2026-12-02. This file records verified work and the next implementation
 - dbt staging now excludes synthetic and expired rows. Seven models built over 1,058 search-visible real rows and 20 data tests passed. The market API reports 1,058 real, 26 synthetic, 1,018 active-on-last-poll, 471 approximate Morocco, using `dbt_mart_skill_demand`.
 - Added an authenticated conversational search API and React Assistant page. A four-node LangGraph workflow applies validated intent, local SQL retrieval, conditional permitted-feed retrieval, BM25 ranking and source-backed explanations. LangChain can use optional Ollama structured profession extraction; no local model was run. Persistent PostgreSQL state retains user-isolated filters for 30 days without prompt transcripts or CV bodies, and offers reset.
 - Added migration 004 after a V3 backup at ignored `data/backups/findurwayv3-before-004.dump`; exercised the rebuilt Docker API with a temporary sanitized account. Darija PFE search returned seven real listings, refinement retained PFE, and reset returned 204. The account was removed after verification.
-- Backend regression: 64 passed. Frontend production build passed. `/api/jobs/sources` reported 13 entries including two link-only sources. The assistant UI could not be visually checked because the browser preview host was unavailable.
+- Backend regression: 70 passed. Frontend production build passed. `/api/jobs/sources` reported 13 entries including two link-only sources. The assistant UI could not be visually checked because the browser preview host was unavailable.
 
 ## Current work
 
@@ -28,6 +28,7 @@ Updated: 2026-12-02. This file records verified work and the next implementation
 - Public job-board GET APIs are used only for listed/published postings. Application submission is always delegated to the original employer URL.
 - LinkedIn and Indeed appear as external search links only, never as ingested listings.
 - The graph uses trusted fixed-host adapters. The optional model can propose only a profession that appears in the user text; hard filters come from deterministic parsing. A provider outage leaves local results available and is reported in the response.
+- Generic job or internship prompts now keep the profession open instead of defaulting to software engineering. The parser retains unlisted explicit professions, and a follow-up can replace a prior profession without losing the internship or city filters.
 - Graph state is ephemeral for each request; only structured filters and result IDs are persisted per user. This avoids storing sensitive CV content in graph checkpoints.
 - A listing is marked active only after a successful source feed observation. Two successful complete board polls and a 24-hour gap are required before missing records expire; failures and implausible volume drops do not trigger reconciliation.
 
