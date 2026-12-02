@@ -31,6 +31,8 @@ function MatchExplanation({ explanation }) {
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <p className="text-xs text-[#4A544C] mt-2 leading-relaxed">{explanation.summary}</p>
             <p className="text-xs text-[#768278] mt-1.5 italic">{explanation.compatibility}</p>
+            <p className="text-xs text-[#768278] mt-1.5">Lexical relevance: {explanation.lexical_relevance?.toFixed(0) ?? 0}% · Semantic relevance: {explanation.semantic_relevance == null ? 'model unavailable' : `${explanation.semantic_relevance.toFixed(0)}%`} · Role and skill contribution: {explanation.business_rule_contribution?.toFixed(0) ?? 0} points</p>
+            {explanation.missing_skills_detail?.length > 0 && <p className="text-xs text-[#768278] mt-1.5">Skills mentioned in this job that your profile does not show: {explanation.missing_skills_detail.join(', ')}</p>}
             {coreMatched.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1">
                 {coreMatched.map(s => <span key={s} className="text-[10px] px-2 py-0.5 rounded-full bg-[#000000]/[0.05] text-[#000000] border border-[#000000]/10">{s}</span>)}

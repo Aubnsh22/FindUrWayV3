@@ -47,6 +47,9 @@ class MatchExplanation(BaseModel):
     missing_skills_detail: List[str] = []
     compatibility: str = ""
     skill_tier_breakdown: Optional[dict] = None
+    lexical_relevance: float = 0.0
+    semantic_relevance: Optional[float] = None
+    business_rule_contribution: float = 0.0
 
 
 class JobResult(BaseModel):
@@ -153,3 +156,5 @@ class MarketInsight(BaseModel):
     market_summary: str = ""
     total_jobs: int = 0
     data_origin: str = "stored"
+    jobs_by_source: dict[str, int] = {}
+    pipeline_status: dict = {}

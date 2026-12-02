@@ -1,0 +1,12 @@
+findurwayv3:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '55433') | int }}"
+      user: "{{ env_var('DBT_USER', 'findurwayv3') }}"
+      password: "{{ env_var('DBT_PASSWORD') }}"
+      dbname: findurwayv3
+      schema: analytics_v3
+      threads: 2

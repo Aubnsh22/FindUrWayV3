@@ -1,0 +1,11 @@
+version: 2
+sources:
+  - name: app
+    schema: public
+    tables:
+      - name: job_listings
+        columns:
+          - name: job_id
+            data_tests: [unique, not_null]
+          - name: title
+            data_tests: [not_null]

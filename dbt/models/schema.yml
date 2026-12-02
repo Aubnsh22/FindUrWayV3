@@ -1,0 +1,37 @@
+version: 2
+models:
+  - name: stg_jobs
+    description: Valid stored jobs, including flagged demonstration data.
+    columns:
+      - name: job_id
+        data_tests: [unique, not_null]
+      - name: source
+        data_tests: [not_null]
+  - name: stg_companies
+    columns:
+      - name: company
+        data_tests: [unique, not_null]
+  - name: stg_skills
+    columns:
+      - name: skill_name
+        data_tests: [unique, not_null]
+  - name: int_job_skills
+    columns:
+      - name: job_id
+        data_tests:
+          - relationships:
+              arguments: {to: "{{ ref('stg_jobs') }}", field: job_id}
+      - name: skill_name
+        data_tests:
+          - relationships:
+              arguments: {to: "{{ ref('stg_skills') }}", field: skill_name}
+  - name: fct_job_market
+    columns:
+      - name: job_id
+        data_tests: [unique, not_null]
+  - name: mart_skill_demand
+    columns:
+      - name: skill_name
+        data_tests: [unique, not_null]
+  - name: mart_salary_trends
+    description: Observed salary midpoints, excluding demonstration rows.

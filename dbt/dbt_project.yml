@@ -1,0 +1,13 @@
+name: findurwayv3
+version: '1.0.0'
+config-version: 2
+profile: findurwayv3
+model-paths: [models]
+models:
+  findurwayv3:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

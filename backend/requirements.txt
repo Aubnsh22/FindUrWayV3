@@ -1,17 +1,2 @@
-fastapi
-uvicorn[standard]
-sentence-transformers
-torch
-numpy
-scikit-learn
-httpx
-sqlalchemy
-psycopg2-binary
-pydantic-settings
-python-dotenv
-alembic
-python-multipart
-apache-airflow
-passlib[bcrypt]
-python-jose[cryptography]
-bcrypt<5.0
+-r requirements-core.txt
+-r requirements-data.txt

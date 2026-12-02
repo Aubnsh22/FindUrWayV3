@@ -1,55 +1,29 @@
 name: findurwayv3-airflow
-x-airflow-common: &airflow-common
-  image: apache/airflow:2.7.2
-  environment:
-    AIRFLOW__CORE__EXECUTOR: SequentialExecutor
-    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
-    PYTHONPATH: /opt/airflow/backend:/opt/airflow/backend/app
-    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/db/airflow.db
-    AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
-    AIRFLOW__CORE__FERNET_KEY: ""
-    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "True"
-    DATABASE_URL: ${DATABASE_URL:?Set an isolated V3 database URL}
-    ADZUNA_APP_ID: ${ADZUNA_APP_ID:-}
-    ADZUNA_APP_KEY: ${ADZUNA_APP_KEY:-}
-    FRANCE_TRAVAIL_CLIENT_ID: ${FRANCE_TRAVAIL_CLIENT_ID:-}
-    FRANCE_TRAVAIL_CLIENT_SECRET: ${FRANCE_TRAVAIL_CLIENT_SECRET:-}
-    INGESTION_TRANSPORT: ${INGESTION_TRANSPORT:-direct}
-    KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
-    MODEL_NAME: all-MiniLM-L6-v2
-    FRONTEND_URL: http://localhost:5173
-    HOST: 0.0.0.0
-    PORT: 8000
-  volumes:
-    - ./dags:/opt/airflow/dags
-    - ../backend:/opt/airflow/backend
-    - ./airflow_db:/opt/airflow/db
-  extra_hosts:
-    - "host.docker.internal:host-gateway"
-
 services:
-  airflow-webserver:
-    <<: *airflow-common
-    ports:
-      - "8080:8080"
+  airflow:
+    image: apache/airflow:2.10.5
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/state/airflow.db
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      PYTHONPATH: /opt/airflow/backend
+      DATABASE_URL: ${AIRFLOW_APP_DATABASE_URL:?Set a V3-only PostgreSQL URL reachable from Docker}
+      INGESTION_TRANSPORT: ${INGESTION_TRANSPORT:-direct}
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:19092}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      ADZUNA_APP_ID: ${ADZUNA_APP_ID:-}
+      ADZUNA_APP_KEY: ${ADZUNA_APP_KEY:-}
+      FRANCE_TRAVAIL_CLIENT_ID: ${FRANCE_TRAVAIL_CLIENT_ID:-}
+      FRANCE_TRAVAIL_CLIENT_SECRET: ${FRANCE_TRAVAIL_CLIENT_SECRET:-}
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ../backend:/opt/airflow/backend:ro
+      - v3_airflow_state:/opt/airflow/state
+    ports: ["18080:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     command: >
-      bash -c "
-        pip install -q pydantic-settings httpx sqlalchemy psycopg2-binary python-dotenv;
-        airflow db migrate 2>/dev/null;
-        airflow users create --username "$${AIRFLOW_ADMIN_USER:?}" --password "$${AIRFLOW_ADMIN_PASSWORD:?}" --firstname Admin --lastname User --role Admin --email admin@example.com 2>/dev/null || true;
-        airflow webserver
-      "
-    restart: unless-stopped
+      bash -c "pip install --no-cache-dir pydantic-settings httpx pandera pandas confluent-kafka psycopg2-binary && airflow standalone"
 
-  airflow-scheduler:
-    <<: *airflow-common
-    command: >
-      bash -c "
-        pip install -q pydantic-settings httpx sqlalchemy psycopg2-binary python-dotenv;
-        airflow db migrate 2>/dev/null;
-        airflow scheduler
-      "
-    restart: unless-stopped
-    depends_on:
-      airflow-webserver:
-        condition: service_started
+volumes:
+  v3_airflow_state:

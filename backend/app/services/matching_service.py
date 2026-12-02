@@ -2,6 +2,7 @@ import logging
 import re
 from typing import List, Dict, Tuple, Set
 from app.models.schemas import JobResult, MatchExplanation
+from app.services.bm25 import bm25_scores
 from app.services.nlp_service import (
     get_model, generate_embedding, generate_embeddings_batch,
     compute_similarity_batch
@@ -373,25 +374,28 @@ def match_profile_to_jobs(
     )
 
     model = get_model()
+    lexical_scores = bm25_scores(profile_text, [_build_job_text(job) for job in jobs])
     if model is None:
         logger.warning("NLP model not available, using keyword matching fallback")
         return _keyword_match_fallback(
             profile_text, all_user_skills, jobs, user_role, user_domain,
             preferred_city, min_match_score, preferred_categories,
-            aspirations,
+            aspirations, lexical_scores,
         )
 
     try:
         profile_emb = generate_embedding(profile_text)
         job_texts = [_build_job_text(job) for job in jobs]
         job_embs = generate_embeddings_batch(job_texts)
+        if profile_emb is None or job_embs is None:
+            raise RuntimeError("Embedding generation returned no vectors")
         similarities = compute_similarity_batch(profile_emb, job_embs)
     except Exception as e:
         logger.error(f"Embedding failed: {e}, falling back to keyword matching")
         return _keyword_match_fallback(
             profile_text, all_user_skills, jobs, user_role, user_domain,
             preferred_city, min_match_score, preferred_categories,
-            aspirations,
+            aspirations, lexical_scores,
         )
 
     extracted_city = _extract_city(profile_text, preferred_city)
@@ -406,6 +410,8 @@ def match_profile_to_jobs(
         weighted = _compute_weighted_score(
             all_user_skills, job, scaled_nlp, user_role, user_domain, aspirations
         )
+        role_score = weighted
+        weighted = weighted * 0.75 + lexical_scores[i] * 100 * 0.15 + sim * 100 * 0.10
 
         job_desc = job.get("description", "") + " " + job.get("title", "")
         matched = _find_matched_skills(all_user_skills, job_desc)
@@ -457,6 +463,9 @@ def match_profile_to_jobs(
             final_pct, sim, job, user_role, user_domain, job_domain,
             aspirations,
         )
+        explanation.lexical_relevance = round(lexical_scores[i] * 100, 1)
+        explanation.semantic_relevance = round(sim * 100, 1)
+        explanation.business_rule_contribution = round(role_score * 0.75, 1)
         if location_note:
             explanation.summary = f"{explanation.summary}{location_note}"
 
@@ -493,10 +502,12 @@ def _keyword_match_fallback(
     min_match_score: float = 0.0,
     preferred_categories: List[str] = None,
     aspirations: List[str] = None,
+    lexical_scores: List[float] = None,
 ) -> List[JobResult]:
     profile_lower = profile_text.lower()
     user_skill_set = {s.lower() for s in user_skills}
     aspirations = aspirations or []
+    lexical_scores = lexical_scores if lexical_scores is not None else bm25_scores(profile_text, [_build_job_text(job) for job in jobs])
 
     extracted_city = _extract_city(profile_text, preferred_city)
     preferred_cats = [c.lower() for c in (preferred_categories or [])]
@@ -507,30 +518,7 @@ def _keyword_match_fallback(
         job_title = job.get("title", "").lower()
         job_text = f"{job_title} {job_desc}"
 
-        matched_skills_list = []
-        for s in user_skills:
-            sl = s.lower()
-            if sl == "r" or sl == "go":
-                if re.search(r'\b' + re.escape(sl) + r'\b', job_text):
-                    matched_skills_list.append(s)
-            elif sl == "java":
-                if re.search(r'\bjava\b(?!script)', job_text):
-                    matched_skills_list.append(s)
-            elif sl == "react":
-                if re.search(r'\bReact\b', job_text) or 'react.js' in job_text or 'reactjs' in job_text or 'react native' in job_text:
-                    matched_skills_list.append(s)
-            elif sl == "node.js":
-                if 'node.js' in job_text or 'nodejs' in job_text or 'node js' in job_text:
-                    matched_skills_list.append(s)
-            elif sl == "next.js":
-                if 'next.js' in job_text or 'nextjs' in job_text or 'next js' in job_text:
-                    matched_skills_list.append(s)
-            elif sl == "express":
-                if re.search(r'\bExpress\b', job_text) or 'express.js' in job_text or 'expressjs' in job_text:
-                    matched_skills_list.append(s)
-            else:
-                if sl in job_text:
-                    matched_skills_list.append(s)
+        matched_skills_list = _find_matched_skills(user_skills, f"{job.get('title', '')} {job.get('description', '')}")
 
         # Domain-aware stack scoring
         job_domain = detect_job_domain(job)
@@ -574,6 +562,8 @@ def _keyword_match_fallback(
 
         role_boost = get_role_boost(user_role, job)
         base_match_pct *= role_boost
+        role_score = base_match_pct
+        base_match_pct = base_match_pct * 0.85 + lexical_scores[i] * 100 * 0.15
 
         # Zero meaningful skill match penalty
         meaningful = [s for s in matched_skills_list if s.lower() not in GENERIC_ENGINEERING_SKILLS]
@@ -618,6 +608,8 @@ def _keyword_match_fallback(
             missing, final_match_pct, 0.0, job, user_role,
             user_domain, job_domain, aspirations,
         )
+        explanation.lexical_relevance = round(lexical_scores[i] * 100, 1)
+        explanation.business_rule_contribution = round(role_score * 0.85, 1)
         if location_note:
             explanation.summary = f"{explanation.summary}{location_note}"
 
