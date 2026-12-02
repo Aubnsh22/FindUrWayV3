@@ -1,4 +1,10 @@
 backend/venv/
+.venv/
+*.db
+data/generated/
+airflow/airflow_db/
+dbt/target/
+dbt/logs/
 frontend/node_modules/
 **/.env
 **/.env.local

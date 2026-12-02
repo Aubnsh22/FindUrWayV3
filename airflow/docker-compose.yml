@@ -1,3 +1,4 @@
+name: findurwayv3-airflow
 x-airflow-common: &airflow-common
   image: apache/airflow:2.7.2
   environment:
@@ -8,11 +9,13 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
     AIRFLOW__CORE__FERNET_KEY: ""
     AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "True"
-    DATABASE_URL: postgresql://postgres:admin@host.docker.internal:5432/findurway
-    ADZUNA_APP_ID: 548b8083
-    ADZUNA_APP_KEY: 8e4c6b877fbee36db3224141eb81ebff
-    FRANCE_TRAVAIL_CLIENT_ID: PAR_findurway_08f4a39c715985b2df5651d481f0651820da1e85ea5a6d3b1668224eddadf8fe
-    FRANCE_TRAVAIL_CLIENT_SECRET: a81323a8af4bb6a392e665a286ec30080ad6538e5793d5cec157aafd85906bf8
+    DATABASE_URL: ${DATABASE_URL:?Set an isolated V3 database URL}
+    ADZUNA_APP_ID: ${ADZUNA_APP_ID:-}
+    ADZUNA_APP_KEY: ${ADZUNA_APP_KEY:-}
+    FRANCE_TRAVAIL_CLIENT_ID: ${FRANCE_TRAVAIL_CLIENT_ID:-}
+    FRANCE_TRAVAIL_CLIENT_SECRET: ${FRANCE_TRAVAIL_CLIENT_SECRET:-}
+    INGESTION_TRANSPORT: ${INGESTION_TRANSPORT:-direct}
+    KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
     MODEL_NAME: all-MiniLM-L6-v2
     FRONTEND_URL: http://localhost:5173
     HOST: 0.0.0.0
@@ -33,7 +36,7 @@ services:
       bash -c "
         pip install -q pydantic-settings httpx sqlalchemy psycopg2-binary python-dotenv;
         airflow db migrate 2>/dev/null;
-        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com 2>/dev/null || true;
+        airflow users create --username "$${AIRFLOW_ADMIN_USER:?}" --password "$${AIRFLOW_ADMIN_PASSWORD:?}" --firstname Admin --lastname User --role Admin --email admin@example.com 2>/dev/null || true;
         airflow webserver
       "
     restart: unless-stopped

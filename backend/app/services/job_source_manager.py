@@ -80,7 +80,7 @@ class JobSourceManager:
         seen = set()
         unique = []
         for job in jobs:
-            jid = job.get("job_id", "")
+            jid = (job.get("source", ""), job.get("job_id", ""))
             if jid not in seen:
                 seen.add(jid)
                 unique.append(job)

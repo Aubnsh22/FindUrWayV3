@@ -8,10 +8,10 @@ from app.models.schemas import (
 from app.models.db_models import AnalysisHistory, JobListing, User
 from app.services.job_source_manager import JobSourceManager
 from app.services.matching_service import match_profile_to_jobs
+from app.services.market_service import get_market_metrics
 from app.services.skill_service import (
     extract_skills, determine_top_categories,
     generate_career_insights, generate_learning_paths,
-    get_morocco_market_intel,
 )
 from app.routers.auth import get_optional_user
 from app.database import get_db
@@ -87,14 +87,7 @@ async def analyze_profile(
 
         career_insights = generate_career_insights(skills, top_categories, avg_match)
         learning_paths = generate_learning_paths(skills, top_categories)
-        market_intel_data = get_morocco_market_intel()
-        market_intel = MarketInsight(
-            trending_sectors=[SectorTrend(**s) for s in market_intel_data["trending_sectors"]],
-            most_demanded_skills=market_intel_data["most_demanded_skills"],
-            hiring_hotspots=[HiringHotspot(**h) for h in market_intel_data["hiring_hotspots"]],
-            salary_range_mad=market_intel_data["salary_range_mad"],
-            market_summary=market_intel_data["market_summary"],
-        )
+        market_intel = get_market_metrics(db)[0]
 
         try:
             history = AnalysisHistory(
@@ -120,35 +113,25 @@ async def analyze_profile(
             learning_paths=learning_paths,
             top_categories=top_categories,
             avg_match_score=round(avg_match, 1),
-            total_jobs_analyzed=len(raw_jobs),
+            total_jobs_analyzed=len(merged_jobs),
             market_intel=market_intel,
         )
 
-    except Exception as e:
-        logger.error(f"Analysis failed: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Analysis failed: {str(e)}"
-        )
+    except Exception:
+        logger.exception("Analysis failed")
+        raise HTTPException(status_code=500, detail="Analysis temporarily unavailable")
 
 
 @router.get("/market/insights", response_model=MarketInsight)
-async def get_market_insights():
-    """Return Morocco tech market intelligence data."""
-    data = get_morocco_market_intel()
-    return MarketInsight(
-        trending_sectors=[SectorTrend(**s) for s in data["trending_sectors"]],
-        most_demanded_skills=data["most_demanded_skills"],
-        hiring_hotspots=[HiringHotspot(**h) for h in data["hiring_hotspots"]],
-        salary_range_mad=data["salary_range_mad"],
-        market_summary=data["market_summary"],
-    )
+def get_market_insights(db: Session = Depends(get_db)):
+    return get_market_metrics(db)[0]
 
 
 @router.post("/analyze/cv", response_model=AnalysisResponse)
 async def analyze_cv(
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_optional_user),
 ):
     """
     Upload a CV/resume file and automatically extract skills + match to jobs.
@@ -160,38 +143,43 @@ async def analyze_cv(
             raise HTTPException(status_code=400, detail="Could not extract enough text from CV")
 
         profile = ProfileInput(text=text)
-        return await analyze_profile(profile, db)
+        return await analyze_profile(profile, db, current_user)
 
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"CV analysis failed: {e}")
-        raise HTTPException(status_code=500, detail=f"CV analysis failed: {str(e)}")
+    except Exception:
+        logger.exception("CV analysis failed")
+        raise HTTPException(status_code=500, detail="CV analysis temporarily unavailable")
 
 
 async def _extract_text_from_file(file: UploadFile) -> str:
     ext = os.path.splitext(file.filename or "")[1].lower()
+    content = await file.read(5_000_001)
+    if len(content) > 5_000_000:
+        raise HTTPException(status_code=413, detail="CV exceeds 5 MB limit")
 
     if ext == ".txt":
-        content = await file.read()
         return content.decode("utf-8", errors="ignore")
+
+    if ext == ".docx":
+        from docx import Document
+        import io
+        return "\n".join(p.text for p in Document(io.BytesIO(content)).paragraphs)
 
     if ext in (".png", ".jpg", ".jpeg"):
         try:
             import pytesseract
             from PIL import Image
             import io
-            content = await file.read()
             img = Image.open(io.BytesIO(content))
             return pytesseract.image_to_string(img)
         except ImportError:
             logger.warning("pytesseract not installed, trying paddleocr fallback")
-            return _ocr_with_paddle(file)
+            raise HTTPException(status_code=415, detail="Image OCR is unavailable")
 
     if ext == ".pdf":
         try:
             import PyPDF2
-            content = await file.read()
             import io
             reader = PyPDF2.PdfReader(io.BytesIO(content))
             text = "\n".join(page.extract_text() or "" for page in reader.pages)
@@ -201,7 +189,6 @@ async def _extract_text_from_file(file: UploadFile) -> str:
             logger.warning("PyPDF2 not installed")
 
         try:
-            content = await file.read()
             return _ocr_with_paddle_pdf(content)
         except Exception as e:
             logger.warning(f"PDF OCR failed: {e}")

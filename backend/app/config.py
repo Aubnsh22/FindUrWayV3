@@ -2,7 +2,8 @@
 Application configuration using Pydantic Settings.
 Reads from .env file and environment variables.
 """
-import os
+import secrets
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 
@@ -15,11 +16,11 @@ class Settings(BaseSettings):
     )
 
     # Database
-    DATABASE_URL: str = "postgresql://postgres@localhost:5432/findurway"
+    DATABASE_URL: str = "sqlite:///./findurwayv3.db"
 
     # Adzuna API
-    ADZUNA_APP_ID: str = "your_app_id_here"
-    ADZUNA_APP_KEY: str = "your_app_key_here"
+    ADZUNA_APP_ID: str = ""
+    ADZUNA_APP_KEY: str = ""
 
     # France Travail API
     FRANCE_TRAVAIL_CLIENT_ID: str = ""
@@ -32,13 +33,18 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
 
     # JWT
-    JWT_SECRET: str = "findurway-jwt-secret-change-in-production-2024"
+    JWT_SECRET: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_MINUTES: int = 1440  # 24 hours
 
     # Server
     HOST: str = "0.0.0.0"
     PORT: int = 8000
+    DEMO_MODE: bool = False
+    INGESTION_TRANSPORT: str = "direct"
+    KAFKA_BOOTSTRAP_SERVERS: str = "localhost:19092"
+    KAFKA_TOPIC: str = "findurwayv3.jobs.normalized.v1"
+    KAFKA_DLQ_TOPIC: str = "findurwayv3.jobs.dead_letter.v1"
 
 
 @lru_cache()

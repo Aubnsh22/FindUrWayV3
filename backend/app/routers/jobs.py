@@ -2,7 +2,12 @@
 Jobs Router — Browse, search, and filter job listings.
 Provides trending skills and categories endpoints.
 """
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from app.database import get_db
+from app.models.db_models import JobListing
+from app.services.market_service import get_market_metrics
 from typing import List, Optional
 from app.models.schemas import TrendingSkill, JobCategory
 from app.services.job_source_manager import JobSourceManager
@@ -19,55 +24,44 @@ async def search_jobs(
     category: str = Query("", description="Category filter"),
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(15, ge=1, le=50, description="Results per page"),
+    db: Session = Depends(get_db),
 ):
     """Search for jobs with optional filters."""
     try:
-        manager = JobSourceManager()
-        jobs = await manager.fetch_all(query=query, results_per_page=limit)
+        statement = db.query(JobListing)
+        if query:
+            term = f"%{query}%"
+            statement = statement.filter(JobListing.title.ilike(term) | JobListing.description.ilike(term))
+        if location:
+            statement = statement.filter(JobListing.location.ilike(f"%{location}%"))
+        if category:
+            statement = statement.filter(JobListing.category == category)
+        total = statement.count()
+        rows = statement.order_by(JobListing.fetched_at.desc(), JobListing.id.desc()).offset((page - 1) * limit).limit(limit).all()
+        jobs = [dict(job_id=j.job_id, title=j.title, company=j.company, location=j.location,
+                     description=j.description, salary_min=j.salary_min, salary_max=j.salary_max,
+                     category=j.category, url=j.url, source=j.source, is_demo=j.is_demo) for j in rows]
         return {
             "jobs": jobs,
-            "total": len(jobs),
+            "total": total,
             "page": page,
             "query": query,
         }
-    except Exception as e:
-        logger.error(f"Job search failed: {e}")
-        return {"jobs": [], "total": 0, "page": page, "query": query}
+    except Exception:
+        logger.exception("Job search failed")
+        raise
 
 
 @router.get("/trending", response_model=List[TrendingSkill])
-async def get_trending_skills():
+def get_trending_skills(db: Session = Depends(get_db)):
     """
     Get currently trending skills based on job market analysis.
     Returns the most in-demand skills in Morocco's tech sector.
     """
-    # Curated trending skills for Morocco's tech market
-    trending = [
-        TrendingSkill(name="Python", count=342, growth=15.2, category="Language"),
-        TrendingSkill(name="Machine Learning", count=256, growth=28.5, category="AI"),
-        TrendingSkill(name="SQL", count=412, growth=5.8, category="Data"),
-        TrendingSkill(name="Power BI", count=198, growth=32.1, category="BI"),
-        TrendingSkill(name="Docker", count=167, growth=22.4, category="DevOps"),
-        TrendingSkill(name="React", count=289, growth=12.7, category="Frontend"),
-        TrendingSkill(name="TensorFlow", count=145, growth=18.9, category="AI"),
-        TrendingSkill(name="AWS", count=213, growth=25.3, category="Cloud"),
-        TrendingSkill(name="Spark", count=134, growth=20.1, category="Big Data"),
-        TrendingSkill(name="NLP", count=112, growth=35.7, category="AI"),
-        TrendingSkill(name="Tableau", count=156, growth=14.3, category="BI"),
-        TrendingSkill(name="Kubernetes", count=98, growth=30.2, category="DevOps"),
-    ]
-    return trending
+    return get_market_metrics(db)[1]
 
 
 @router.get("/categories", response_model=List[JobCategory])
-async def get_categories():
+def get_categories(db: Session = Depends(get_db)):
     """Get available job categories with listing counts."""
-    categories = [
-        JobCategory(name="Data Science", count=85, tag="ds"),
-        JobCategory(name="AI / Machine Learning", count=62, tag="ai"),
-        JobCategory(name="Data Analytics", count=104, tag="analytics"),
-        JobCategory(name="Business Intelligence", count=78, tag="bi"),
-        JobCategory(name="Software Engineering", count=156, tag="swe"),
-        JobCategory(name="Data Engineering", count=54, tag="de"),
-    ]
-    return categories
+    return get_market_metrics(db)[2]

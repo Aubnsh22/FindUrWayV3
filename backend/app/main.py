@@ -14,6 +14,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.database import init_db
+from app.database import engine
+from sqlalchemy import text
+from fastapi import HTTPException
 from app.services import nlp_service
 from app.routers import analysis, jobs, saved_jobs, auth
 import logging
@@ -64,7 +67,7 @@ async def lifespan(app: FastAPI):
 
 # ── Create FastAPI Application ──
 app = FastAPI(
-    title="FindUrWay API",
+    title="FindUrWayV3 API",
     description=(
         "AI-Powered Career Recommendation Platform. "
         "Analyzes user profiles using NLP and matches them "
@@ -81,6 +84,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         settings.FRONTEND_URL,
+        "http://localhost:5174",
         "http://localhost:5173",
         "http://localhost:3000",
         "http://127.0.0.1:5173",
@@ -102,7 +106,7 @@ app.include_router(saved_jobs.router)
 async def root():
     """Health check endpoint."""
     return {
-        "name": "FindUrWay API",
+        "name": "FindUrWayV3 API",
         "version": "1.0.0",
         "status": "running",
         "docs": "/docs",
@@ -112,11 +116,20 @@ async def root():
 
 @app.get("/health", tags=["Health"])
 async def health_check():
-    """Detailed health check with service status."""
+    """Liveness does not assume dependencies are available."""
     model_loaded = nlp_service.get_model() is not None
     return {
-        "status": "healthy",
-        "nlp_model": "loaded" if model_loaded else "not loaded (using fallback)",
-        "database": "connected",
-        "api": "adzuna",
+        "status": "alive",
+        "nlp_model": "loaded" if model_loaded else "keyword_fallback",
     }
+
+
+@app.get("/ready", tags=["Health"])
+def readiness_check():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception:
+        logger.exception("Database readiness check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    return {"status": "ready", "database": "connected"}

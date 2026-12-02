@@ -2,6 +2,7 @@ import httpx
 import logging
 from typing import List, Dict, Optional
 from app.config import get_settings
+from app.services.http_retry import request_with_backoff
 from app.services.base_source import BaseJobSource
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,7 @@ class FranceTravailService(BaseJobSource):
             return None
         async with httpx.AsyncClient(timeout=10.0) as client:
             try:
-                resp = await client.post(TOKEN_URL, data={
+                resp = await request_with_backoff(client, "POST", TOKEN_URL, data={
                     "grant_type": "client_credentials",
                     "client_id": settings.FRANCE_TRAVAIL_CLIENT_ID,
                     "client_secret": settings.FRANCE_TRAVAIL_CLIENT_SECRET,
@@ -41,7 +42,7 @@ class FranceTravailService(BaseJobSource):
                 })
                 if resp.status_code == 200:
                     return resp.json().get("access_token")
-                logger.warning(f"Token error {resp.status_code}: {resp.text[:200]}")
+                logger.warning("France Travail token request returned status %s", resp.status_code)
             except Exception as e:
                 logger.error(f"France Travail auth failed: {e}")
         return None
@@ -50,12 +51,12 @@ class FranceTravailService(BaseJobSource):
         results_per_page = kwargs.get("results_per_page", 20)
         token = await self._get_token()
         if not token:
-            return _get_demo_jobs(query)
+            return _get_demo_jobs(query) if get_settings().DEMO_MODE else []
 
         all_jobs = []
         async with httpx.AsyncClient(timeout=15.0) as client:
             try:
-                resp = await client.get(
+                resp = await request_with_backoff(client, "GET",
                     f"{API_BASE}/offres/search",
                     params={
                         "motsCles": query,
@@ -75,7 +76,7 @@ class FranceTravailService(BaseJobSource):
             except Exception as e:
                 logger.error(f"France Travail search failed: {e}")
 
-        if not all_jobs:
+        if not all_jobs and get_settings().DEMO_MODE:
             return _get_demo_jobs(query)
         return all_jobs
 
@@ -137,4 +138,5 @@ def _get_demo_jobs(query: str = "") -> List[Dict]:
     for job in jobs:
         job["source"] = "france_travail"
         job["job_id"] = f"ft_demo_{job['job_id']}"
+        job["is_demo"] = True
     return jobs

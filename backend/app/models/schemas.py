@@ -151,3 +151,5 @@ class MarketInsight(BaseModel):
     hiring_hotspots: List[HiringHotspot] = []
     salary_range_mad: Optional[str] = None
     market_summary: str = ""
+    total_jobs: int = 0
+    data_origin: str = "stored"

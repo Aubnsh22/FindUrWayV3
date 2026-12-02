@@ -2,7 +2,7 @@
 SQLAlchemy ORM models for the FindUrWay database.
 Stores saved jobs, user profiles, and analysis history.
 """
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, JSON, Boolean, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Text, DateTime, JSON, Boolean, ForeignKey, UniqueConstraint, Index
 from sqlalchemy.sql import func
 from app.database import Base
 
@@ -10,10 +10,7 @@ from app.database import Base
 class SavedJob(Base):
     """Model for jobs saved by users."""
     __tablename__ = "saved_jobs"
-    __table_args__ = (
-        # Allow unique job per user, or unique job for anonymous (NULL user_id)
-        # PostgreSQL treats each NULL as distinct for unique constraints
-    )
+    __table_args__ = (UniqueConstraint("user_id", "job_id", name="uq_saved_job_user"),)
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
@@ -62,7 +59,11 @@ class JobListing(Base):
     category = Column(String(255), default="")
     url = Column(String(1000), default="")
     source = Column(String(100), default="adzuna")
+    skills = Column(JSON, default=list)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    is_demo = Column(Boolean, nullable=False, default=False)
     fetched_at = Column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (Index("ix_job_source_category", "source", "category"),)
 
 
 class User(Base):
@@ -85,3 +86,27 @@ class SkillDemand(Base):
     demand_count = Column(Integer, default=0)
     category = Column(String(255), default="")
     recorded_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class IngestionRun(Base):
+    __tablename__ = "ingestion_runs"
+    id = Column(Integer, primary_key=True)
+    source = Column(String(100), nullable=False, index=True)
+    status = Column(String(30), nullable=False)
+    processed_count = Column(Integer, nullable=False, default=0)
+    inserted_count = Column(Integer, nullable=False, default=0)
+    duplicate_count = Column(Integer, nullable=False, default=0)
+    rejected_count = Column(Integer, nullable=False, default=0)
+    error = Column(Text, nullable=True)
+    started_at = Column(DateTime(timezone=True), server_default=func.now())
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    duration_ms = Column(Float, nullable=True)
+
+
+class RejectedJob(Base):
+    __tablename__ = "rejected_jobs"
+    id = Column(Integer, primary_key=True)
+    source = Column(String(100), nullable=False)
+    raw_payload = Column(JSON, nullable=False)
+    reason = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

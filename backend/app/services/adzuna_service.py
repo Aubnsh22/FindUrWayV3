@@ -7,6 +7,7 @@ import httpx
 import logging
 from typing import List, Dict, Optional
 from app.config import get_settings
+from app.services.http_retry import request_with_backoff
 import hashlib
 import time
 
@@ -42,9 +43,9 @@ async def fetch_jobs_from_adzuna(
     settings = get_settings()
     
     # If no API credentials, use demo data
-    if settings.ADZUNA_APP_ID == "your_app_id_here":
+    if not settings.ADZUNA_APP_ID or not settings.ADZUNA_APP_KEY:
         logger.info("No Adzuna API credentials — using demo data")
-        return _get_demo_jobs(query)
+        return _get_demo_jobs(query) if settings.DEMO_MODE else []
     
     all_jobs = []
     
@@ -63,7 +64,7 @@ async def fetch_jobs_from_adzuna(
                 if location:
                     params["where"] = location
                 
-                response = await client.get(url, params=params)
+                response = await request_with_backoff(client, "GET", url, params=params)
                 
                 if response.status_code == 200:
                     data = response.json()
@@ -80,7 +81,7 @@ async def fetch_jobs_from_adzuna(
                 logger.error(f"Adzuna API error for {country}: {e}")
     
     # If API returned no results, fall back to demo data
-    if not all_jobs:
+    if not all_jobs and settings.DEMO_MODE:
         logger.info("No API results, falling back to demo data")
         return _get_demo_jobs(query)
     
@@ -118,7 +119,7 @@ async def fetch_jobs_multi_category(
 def _normalize_adzuna_job(job: Dict, country: str) -> Dict:
     """Normalize an Adzuna API job result to our standard format."""
     return {
-        "job_id": str(job.get("id", "")),
+        "job_id": f"{country}_{job.get('id', '')}",
         "title": job.get("title", "Untitled Position"),
         "company": job.get("company", {}).get("display_name", "Unknown Company"),
         "location": job.get("location", {}).get("display_name", f"{country.upper()} Region"),
@@ -296,6 +297,7 @@ def _get_demo_jobs(query: str = "") -> List[Dict]:
     for j in demo_jobs:
         job = dict(j)
         job["source"] = "adzuna"
+        job["is_demo"] = True
         result.append(job)
 
     # Filter by query if provided
